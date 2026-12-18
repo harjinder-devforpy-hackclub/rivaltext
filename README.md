@@ -73,6 +73,37 @@ iMessage (Keiki)
 
 The router uses deterministic parsers. It does not let the LLM invent facts.
 
+
+## How RivalText uses Monid and other platforms
+
+### Monid
+
+Monid is the provider gateway. RivalText uses it to call 5 paid data sources in parallel:
+
+- Firecrawl: scrapes the competitor pricing page
+- Ahrefs: returns SEO traffic and keyword data
+- Meta ads via scrapecreators: returns active ads
+- Reddit via litescrape: returns real complaints
+- LinkedIn jobs via crawl4ai: returns hiring roles
+
+For each call, RivalText first inspects the Monid endpoint. This shows the method, required fields, and price. RivalText then sends the request and gets a run ID, output, HTTP status, and cost. It never sends credentials to the AI model.
+
+### Keiki
+
+Keiki is the iMessage transport. RivalText receives a turn from Keiki, reads the message, runs the router, and streams the reply back to the user.
+
+### Firecrawl monitors
+
+For daily watches, RivalText creates a Firecrawl monitor for the pricing page. Firecrawl runs checks and sends a webhook when a check finishes. RivalText stores the result, compares it with the previous snapshot, and alerts the user only when the change is meaningful.
+
+### SQLite
+
+SQLite stores user context, competitor snapshots, monitor rows, and delivery history. This makes follow-up questions free and prevents duplicate alerts.
+
+### LLM
+
+The LLM only drafts follow-up answers from saved facts. It does not create facts and it does not call paid providers.
+
 ## Engineering highlights
 
 - Deterministic parsers turn provider JSON into plain facts
