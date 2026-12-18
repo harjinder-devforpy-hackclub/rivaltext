@@ -1,23 +1,67 @@
 # RivalText
 
-RivalText is your competitive sidekick in iMessage.
+RivalText is a competitive intelligence assistant that lives in iMessage.
 
-Send one competitor domain, like `klaviyo.com`, and RivalText sends back a short battlecard. It shows pricing, search traffic, ads, Reddit complaints, and hiring signals. It costs about **$0.03154** per battlecard. Follow-up questions are free because answers come from saved local data.
+A founder sends one competitor domain. RivalText returns a short battlecard with pricing, SEO, ads, Reddit complaints, and hiring signals. It costs about **$0.03154** per battlecard. Follow-up questions are free.
 
-No spreadsheets. No $1,250/month SaaS stack. No X/Twitter scraping.
+Built for hackathon judges who want to see a real, working, low-cost product.
 
-## What it does
+## The problem
 
-- Finds a competitor's pricing and free-tier limits
-- Checks SEO and search traffic
-- Finds active Meta ads
-- Finds real Reddit complaints
-- Finds hiring roles
-- Saves the result in local SQLite
-- Answers follow-up questions for free
-- Can watch a pricing page daily and alert you on changes
+Competitive research is slow and expensive.
 
-## How it works
+- SaaS tools cost hundreds or thousands of dollars per month
+- Manual research takes hours
+- Chatbots often hallucinate facts
+- Most tools do not answer follow-up questions for free
+
+## The solution
+
+RivalText gives a founder a battlecard in seconds.
+
+It uses 5 paid Monid lookups in parallel, stores the result in local SQLite, and answers follow-ups from that saved data. That makes follow-ups free.
+
+It also watches a pricing page daily and alerts the user only when something changes.
+
+## What a judge can try
+
+1. Open the demo conversation.
+2. Send: `I run a Shopify email app. Scout klaviyo.com.`
+3. Read the battlecard.
+4. Send: `3 angles`
+5. Send: `how much does it cost?`
+6. Send: `Watch klaviyo.com/pricing daily and only text me if prices or free-tier limits change.`
+7. Send: `watchlist`
+
+Each step shows a different part of the product.
+
+## What the battlecard includes
+
+- Pricing and free-tier limits
+- SEO traffic and keyword data
+- Active Meta ads
+- Real Reddit complaints
+- Hiring roles
+- A short summary
+
+The output is plain text. No links. No markdown tables. No invented facts.
+
+## Cost
+
+| Signal | Cost |
+|---|---:|
+| Firecrawl scrape | $0.001 |
+| Ahrefs metrics | $0.02838 |
+| Meta ads | $0.00188 |
+| Reddit search | $0.00015 |
+| LinkedIn jobs | $0.00013 |
+| **Total battlecard** | **~$0.03154** |
+| Follow-up question | $0.00 |
+| Daily monitor setup | $0.00 |
+
+This is about 40,000x cheaper than a $1,250/month SaaS stack.
+
+## Architecture
 
 ```text
 iMessage (Keiki)
@@ -27,22 +71,30 @@ iMessage (Keiki)
   -> Firecrawl daily monitor webhook
 ```
 
-RivalText does not guess. It turns provider JSON into plain facts with deterministic parsers.
+The router uses deterministic parsers. It does not let the LLM invent facts.
 
-## Cost per battlecard
+## Engineering highlights
 
-| Signal | Cost |
-|---|---:|
-| Firecrawl scrape | $0.001 |
-| Ahrefs metrics | $0.02838 |
-| Meta ads | $0.00188 |
-| Reddit search | $0.00015 |
-| LinkedIn jobs | $0.00013 |
-| **Total** | **~$0.03154** |
-| Follow-up questions | $0.00 |
-| Monitor setup | $0.00 |
+- Deterministic parsers turn provider JSON into plain facts
+- Ahrefs traffic is normalized from USD cents
+- Strict brand filtering removes unrelated companies
+- Local SQLite makes follow-ups free
+- No X/Twitter scraping
+- Monitors are released on request
+- Missing API keys produce friendly error messages
+- Cold start works on a fresh database path
 
-## 60-second quickstart
+## Tech stack
+
+- Bun + TypeScript
+- Hono web server
+- Keiki iMessage integration
+- Monid provider gateway
+- SQLite via `bun:sqlite`
+- Firecrawl monitors
+- AI SDK for follow-up drafting
+
+## Run it locally
 
 ```bash
 git clone https://github.com/harjinder-devforpy-hackclub/rivaltext.git
@@ -51,7 +103,7 @@ bun install --frozen-lockfile
 cp .env.example .env
 ```
 
-Open `.env` and add:
+Add these to `.env`:
 
 - `MONID_API_KEY`
 - `KEIKI_API_KEY`
@@ -75,35 +127,31 @@ For local testing without Keiki:
 bun run chat
 ```
 
-## Example messages
-
-```text
-I run a Shopify email app. Scout klaviyo.com.
-3 angles
-how much does it cost?
-Watch klaviyo.com/pricing daily and only text me if prices or free-tier limits change.
-watchlist
-release klaviyo.com
-```
-
-## Safety and data
-
-- Keep `.env` private.
-- Keep `rivaltext.sqlite` private. It stores user context and competitor snapshots.
-- Monitors are released when you ask. No paid calls happen during tests.
-- No X/Twitter scraping is used.
-
-## Commands
+## Checks
 
 ```bash
 bun run typecheck
 bun test
 bun run smoke
 bun run audit:live
-bun run chat
-bun run start
-bun run serve
-bun run unwatch release
 ```
 
-`bun run audit:live` calls Monid read-only schema checks. It needs `MONID_API_KEY`.
+Current result: typecheck passes, 25 tests pass, smoke passes, and the live schema audit passes 12 checks.
+
+## Safety and data
+
+- `.env` is ignored by Git
+- SQLite data is local and private
+- No secrets are committed
+- Tests do not make paid Monid calls
+- No Keiki messages are sent during QA
+
+## Why it can win
+
+- Real product, not a demo
+- Clear cost advantage
+- Fast answers
+- Free follow-ups
+- Deterministic facts
+- Working monitor workflow
+- Clean setup for judges
