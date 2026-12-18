@@ -1,0 +1,32 @@
+{
+  "name": "rivaltext",
+  "module": "src/server.ts",
+  "scripts": {
+    "start": "bun src/sandbox.ts",
+    "serve": "bun src/server.ts",
+    "keiki-imessage": "bun src/sandbox.ts",
+    "chat": "bun src/chat.ts",
+    "unwatch": "bun src/unwatch.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "smoke": "bun test ./tests",
+    "audit:live": "LIVE_INSPECT=1 bun test ./tests/monid-schema.test.ts"
+  },
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.125",
+    "@ai-sdk/google": "^4.0.145",
+    "@ai-sdk/mcp": "2.0.119",
+    "@ai-sdk/openai": "^4.0.140",
+    "@onkeiki/ai-sdk": "^0.1.9",
+    "@onkeiki/channels": "^0.1.7",
+    "ai": "^7.1.14",
+    "hono": "^5.0.3",
+    "zod": "^4.6.7"
+  }
+}

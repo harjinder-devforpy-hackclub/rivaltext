@@ -1,0 +1,133 @@
+import { Database } from 'bun:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export type Watch = {
+  id: string;
+  chat: string;
+  domain: string;
+  goal: string;
+  status: 'active' | 'paused' | 'released';
+  last_check_id: string | null;
+};
+type Snapshot = { domain: string; card: string; cost_micro_usd: number | null; created: string; facts: string | null };
+
+export class Store {
+  private readonly db: Database;
+
+  constructor(path: string) {
+    const dir = dirname(path);
+    if (path !== ':memory:' && dir && dir !== '.' && dir !== '') mkdirSync(dir, { recursive: true });
+    this.db = new Database(path, { create: true, strict: true });
+    this.db.exec(`
+      PRAGMA busy_timeout=5000;
+      PRAGMA journal_mode=WAL;
+      PRAGMA foreign_keys=ON;
+      CREATE TABLE IF NOT EXISTS users(
+        chat TEXT PRIMARY KEY, focus TEXT, alerts INTEGER NOT NULL DEFAULT 0,
+        stopped INTEGER NOT NULL DEFAULT 0, opt_time INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS turns(id TEXT PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat));
+      CREATE TABLE IF NOT EXISTS snapshots(
+        id INTEGER PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat), domain TEXT NOT NULL,
+        card TEXT NOT NULL, cost_micro_usd INTEGER, receipts TEXT NOT NULL, facts TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS recent ON snapshots(chat,id DESC);
+      CREATE TABLE IF NOT EXISTS monitors(
+        id TEXT PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat), domain TEXT NOT NULL,
+        goal TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', last_check_id TEXT
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS watch_once ON monitors(chat,domain) WHERE status='active';
+      CREATE TABLE IF NOT EXISTS deliveries(
+        monitor TEXT NOT NULL REFERENCES monitors(id), check_id TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(monitor,check_id)
+      );
+    `);
+    const columns = this.db.query<{ name: string }, []>('PRAGMA table_info(snapshots)').all();
+    if (!columns.some(column => column.name === 'facts')) this.db.run('ALTER TABLE snapshots ADD COLUMN facts TEXT');
+  }
+
+  close() { this.db.close(); }
+
+  opt(chat: string, stop: boolean, time: number) {
+    if (!Number.isFinite(time)) throw Error('Invalid opt status time');
+    this.db.run(`INSERT INTO users(chat,stopped,opt_time) VALUES(?,?,?)
+      ON CONFLICT(chat) DO UPDATE SET stopped=excluded.stopped,opt_time=excluded.opt_time
+      WHERE excluded.opt_time>users.opt_time OR (excluded.opt_time=users.opt_time AND excluded.stopped=1)`,
+      [chat, Number(stop), time]);
+  }
+
+  begin(chat: string, turn: string): boolean {
+    return this.db.transaction(() => {
+      this.db.run('INSERT OR IGNORE INTO users(chat) VALUES(?)', [chat]);
+      if (!this.db.run('INSERT OR IGNORE INTO turns VALUES(?,?)', [turn, chat]).changes) return false;
+      return this.db.run('UPDATE users SET alerts=0 WHERE chat=? AND stopped=0', [chat]).changes === 1;
+    }).immediate();
+  }
+
+  focus(chat: string, text: string) {
+    this.db.run('UPDATE users SET focus=? WHERE chat=?', [text, chat]);
+  }
+
+  profile(chat: string) {
+    return this.db.query<{focus: string | null}, [string]>('SELECT focus FROM users WHERE chat=?').get(chat)?.focus;
+  }
+
+  save(chat: string, domain: string, card: string, cost: number | null, receipts: unknown, facts: unknown = null) {
+    this.db.run('INSERT INTO snapshots(chat,domain,card,cost_micro_usd,receipts,facts) VALUES(?,?,?,?,?,?)',
+      [chat, domain, card, cost, JSON.stringify(receipts), facts == null ? null : JSON.stringify(facts)]);
+  }
+
+  latest(chat: string, domain?: string) {
+    return this.db.query<Snapshot, [string, string | null, string | null]>(
+      `SELECT domain,card,cost_micro_usd,created,facts FROM snapshots
+       WHERE chat=? AND (? IS NULL OR domain=?) ORDER BY id DESC LIMIT 1`
+    ).get(chat, domain ?? null, domain ?? null);
+  }
+
+  watch(chat: string, id: string, domain: string, goal: string) {
+    this.db.run('INSERT INTO monitors(chat,id,domain,goal) VALUES(?,?,?,?)', [chat,id,domain,goal]);
+  }
+
+  list(chat: string) {
+    return this.db.query<Watch, [string]>("SELECT * FROM monitors WHERE chat=? AND status!='released' ORDER BY rowid DESC").all(chat);
+  }
+
+  allWatches() {
+    return this.db.query<Watch, []>("SELECT * FROM monitors WHERE status!='released' ORDER BY rowid DESC").all();
+  }
+
+  active(id: string) {
+    return this.db.query<Watch, [string]>("SELECT * FROM monitors WHERE id=? AND status='active'").get(id);
+  }
+
+  change(chat: string, id: string, status: 'paused' | 'released') {
+    return this.db.run("UPDATE monitors SET status=? WHERE chat=? AND id=? AND status!='released'", [status,chat,id]).changes === 1;
+  }
+
+  seen(id: string, check: string): boolean {
+    return !!this.db.query('SELECT 1 FROM deliveries WHERE monitor=? AND check_id=?').get(id,check);
+  }
+
+  // Reserve before sending. A timed-out push can have reached Keiki, so do not
+  // release its slot or permit a second webhook to resend it.
+  claim(id: string, check: string): boolean {
+    return this.db.transaction(() => {
+      const watch = this.active(id);
+      if (!watch || watch.last_check_id === check || this.seen(id,check)) return false;
+      const reserved = this.db.run(
+        'UPDATE users SET alerts=alerts+1 WHERE chat=? AND alerts<2 AND stopped=0', [watch.chat]
+      );
+      if (reserved.changes !== 1) return false;
+      this.db.run('INSERT INTO deliveries(monitor,check_id) VALUES(?,?)', [id,check]);
+      return true;
+    }).immediate();
+  }
+
+  delivered(id: string, check: string) {
+    this.db.transaction(() => {
+      const result = this.db.run('UPDATE deliveries SET sent=1 WHERE monitor=? AND check_id=? AND sent=0', [id,check]);
+      if (result.changes === 1) this.db.run('UPDATE monitors SET last_check_id=? WHERE id=?', [check,id]);
+    }).immediate();
+  }
+}

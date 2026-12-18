@@ -1,0 +1,14 @@
+.env
+.env*
+!.env.example
+*.sqlite*
+*.db*
+*.log
+*.log*
+logs.txt
+.tmp-*
+*.cmd
+.cloud-attachments/
+.freebuff/
+node_modules/
+dist/
