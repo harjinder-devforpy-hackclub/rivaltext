@@ -30,6 +30,8 @@
 
 [▶ Watch the Demo](https://x.com) · [Open the Live War-Room](http://127.0.0.1:3000/)
 
+![Vercel battlecard](docs/img/01_hero_vercel_battlecard_4k.png)
+
 RivalText is a conversational competitive-intelligence and revenue agent that lives in iMessage. A founder can text in plain language, ask about launches or alternatives, compare two competitors, find buyers ready to switch, and get a shareable War-Room battlecard — all from one thread.
 
 Built for the **Keiki x Monid "We Kill Hackathon"**. Powered by **Keiki** (the programmatic iMessage API) and **Monid** (`monid.ai`, the pay-per-call AI tool and data API marketplace).
@@ -71,6 +73,8 @@ Only SMS compliance commands (`STOP`, `UNSUBSCRIBE`, `CANCEL`, `START`) are dete
 - **Head-to-Head Compare** — `GET /compare/:a/:b` shows both Vulnerability Scores, winner-by-signal teardown, 3 ways to beat both, combined receipt, and `Export PDF`.
 - **Clean 404s** — invalid or unchecked domains get a friendly HTML page; malformed webhooks return clean `400` JSON.
 
+![Live request trace dashboard](docs/img/02_live_request_trace_dashboard_4k.png)
+
 ```bash
 bun run serve
 # Open http://127.0.0.1:3000/
@@ -89,6 +93,8 @@ bun run serve
 | **Follow-ups & saved intel** | — | SQLite cache and watch history: **$0.00** |
 
 A full battlecard costs pennies and replaces an estimated **~$778/mo** stack of Klue + Ahrefs + Brand24 + AdSpy. Exact micro-USD spend is stored in SQLite and shown in every receipt.
+
+![Shopify Meta ads free intel](docs/img/04_shopify_meta_ads_free_4k.png)
 
 ---
 
@@ -167,6 +173,16 @@ Every Monid call uses live schema inspection, cost caps, exact receipt capture, 
 - **Firecrawl Alerts + Digest** — daily pricing monitors, meaningful-change alerts with a concise **Recommended Counter-Move**, and a free watch digest.
 - **Live Trace Dashboard + War-Room** — live telemetry, KPIs, tracked competitor cards, PDF-ready reports, CSVs, and comparisons.
 - **Export from iMessage** — ask for a report link, export, or shareable summary.
+
+![Supabase pricing intel](docs/img/03_supabase_pricing_intel_4k.png)
+
+![Buyer-Poach Radar for Salesforce](docs/img/05_buyer_poach_radar_salesforce_4k.png)
+
+![Instant attack pack for Clay](docs/img/06_instant_attack_pack_clay_4k.png)
+
+![Head-to-head Cursor vs Windsurf](docs/img/07_head_to_head_cursor_vs_windsurf_4k.png)
+
+![Parallel 10-API check for PostHog vs Mixpanel](docs/img/08_parallel_10_api_posthog_vs_mixpanel_4k.png)
 
 ---
 
