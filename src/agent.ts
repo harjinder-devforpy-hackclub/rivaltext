@@ -189,7 +189,8 @@ ${savedBlock}`;
 }
 
 function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortSignal, ctx: { exportUrl?: string; receipt?: string; leads?: { title: string; reply_angle: string }[] }) {
-  const reportBase = (c.PUBLIC_URL || `http://127.0.0.1:${c.PORT}`).replace(/\/$/, '');
+  // Local terminal chat may use a localhost link. Phone (Keiki) chats need PUBLIC_URL.
+  const reportBase = c.PUBLIC_URL ? c.PUBLIC_URL.replace(/\/$/, '') : chat.startsWith('local') ? `http://127.0.0.1:${c.PORT}` : '';
   return {
     respond_directly: tool({
       description: 'Use ONLY for plain greetings, thanks, simple small talk, or questions about RivalText itself that need no external facts. Never use for any company, product, pricing, news, comparison, leads, monitoring, or research question. Makes zero external calls and costs $0.',
@@ -387,6 +388,7 @@ function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortS
         compareDomain: z.string().optional().describe('Optional second domain for a head-to-head comparison page.'),
       }),
       execute: async ({ domain, compareDomain }) => {
+        if (!reportBase) return { error: 'Set PUBLIC_URL in .env so I can send a report link you can open on your phone.' };
         try {
           let target: string;
           if (domain?.trim()) target = await resolveDomain(api, domain, signal);
@@ -461,7 +463,7 @@ export async function runAgent(c: Config, db: Store, api: Monid, model: Language
       messages,
       tools: toolsWithCtx,
       prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber === 0 ? 'required' : 'auto' }),
-      stopWhen: stepCountIs(5),
+      stopWhen: stepCountIs(4),
       abortSignal: signal,
       maxOutputTokens: 900,
       maxRetries: 0,

@@ -19,6 +19,14 @@ function oneLine(value: string, limit: number) {
   return clip(clean(value, limit * 2).replace(/\s+/g, ' ').trim(), limit);
 }
 
+// Buyer-Poach Radar promises Reddit threads only. Drop any other host.
+function isReddit(url: string) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'reddit.com' || host.endsWith('.reddit.com');
+  } catch { return false; }
+}
+
 function hasAny(value: string, words: string[]) {
   return words.some(word => value.includes(word));
 }
@@ -62,7 +70,7 @@ export async function findSwitchingLeads(api: Monid, db: Store, chat: string, ra
   const seen = new Set<string>();
   const leads: SwitchingLead[] = [];
   for (const hit of hits) {
-    if (!hit.url || seen.has(hit.url)) continue;
+    if (!hit.url || seen.has(hit.url) || !isReddit(hit.url)) continue;
     seen.add(hit.url);
     const text = `${hit.title} ${hit.snippet}`;
     leads.push({

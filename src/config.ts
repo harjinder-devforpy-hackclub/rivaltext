@@ -25,7 +25,7 @@ const schema = z.object({
     .refine(value => ['nvidia', 'google', 'openai', 'anthropic'].includes(value), 'Use nvidia, google, openai or anthropic'),
   LLM_API_KEY: z.string().trim().default(''),
   LLM_BASE_URL: z.union([z.literal(''), z.url({ protocol: /^https$/ }).transform(url => url.replace(/\/$/, ''))]).default(''),
-  DB_PATH: required.default('rivaltext.sqlite'),
+  DB_PATH: z.string().trim().default('').transform(value => value || 'rivaltext.sqlite'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   ALLOW_PAID_RUNS: flag,
   ALLOW_MONITORS: flag,

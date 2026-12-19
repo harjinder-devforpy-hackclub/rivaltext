@@ -54,7 +54,8 @@ export class Monid {
     if(key!==undefined){this.#key=key.trim();return;}
     try { this.#key = localEnv().MONID_API_KEY?.trim() ?? ''; } catch { this.#key = ''; }
   }
-  private async request(path:string,body?:object,signal=AbortSignal.timeout(12000),allowJob=false){
+  // retry=false for POST /run: a repeated submit can start a second paid run.
+  private async request(path:string,body?:object,signal=AbortSignal.timeout(12000),allowJob=false,retry=true){
     if(!this.#key)throw Error('Missing MONID_API_KEY');
     const retryable=new Set([429,500,502,503,504]);
     let lastError:unknown;
@@ -63,7 +64,7 @@ export class Monid {
       try{
         const response=await fetch('https://api.monid.ai/v1'+path,{method:body?'POST':'GET',redirect:'error',signal:attemptSignal,headers:{Authorization:`Bearer ${this.#key}`,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
         if(!response.ok){
-          if(retryable.has(response.status)&&attempt<2){await response.body?.cancel();await this.backoff(attempt);continue;}
+          if(retry&&retryable.has(response.status)&&attempt<2){await response.body?.cancel();await this.backoff(attempt);continue;}
           if(!allowJob)throw Error(`Monid HTTP ${response.status}`);
         }
         let data:unknown;
@@ -71,6 +72,7 @@ export class Monid {
         return {data,http:response.status};
       }catch(error){
         if(error instanceof Error&&/^Monid HTTP (?!429|50[0234])/.test(error.message))throw error;
+        if(!retry)throw error;
         if(error instanceof Error&&error.message==='Monid HTTP 429'){lastError=error;}
         if(signal.aborted)throw error;
         lastError=error;
@@ -118,7 +120,7 @@ export class Monid {
       if(info.price.amount.value>maxCost||maxCost>0.05||info.price.flatFee)throw Error('Price exceeds limit');
       validateInput(info,input);
       // Never resubmit a run. Only GET requests can repeat. Do not retry without maxCost.
-      let response=await this.request('/run',{provider,endpoint,input,maxCost},signal,true);
+      let response=await this.request('/run',{provider,endpoint,input,maxCost},signal,true,false);
       if(response.http<200||response.http>=300){
         const detail=response.data && typeof response.data==='object' && 'message' in response.data && typeof response.data.message==='string' ? response.data.message : `Monid HTTP ${response.http}`;
         throw Error(detail.slice(0,200));

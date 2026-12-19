@@ -197,7 +197,7 @@ test('watch-it follow-up creates a domain watch through the tool', async () => {
   } finally { db.close(); }
 });
 
-test('export_report returns a shareable War-Room URL and local mode falls back to 127.0.0.1', async () => {
+test('export_report returns a shareable URL; local chats use 127.0.0.1 and Keiki chats without PUBLIC_URL get an error', async () => {
   const db = new Store(':memory:');
   try {
     db.begin('chat', 'setup');
@@ -217,8 +217,19 @@ test('export_report returns a shareable War-Room URL and local mode falls back t
       { text: 'Report ready.' },
     ]);
     const localLoop = createAgentLoop(cfg({ PUBLIC_URL: '' }), db, api as unknown as Monid, { model: localModel });
-    const localAnswer = await localLoop('chat', 'e2', 'send report', AbortSignal.timeout(1000));
+    const localAnswer = await localLoop('local-terminal', 'e2', 'send report', AbortSignal.timeout(1000));
     expect(localAnswer).toContain('http://127.0.0.1:3000/report/stripe.com');
+
+    db.begin('mcp:keiki', 'setup2');
+    db.save('mcp:keiki', 'stripe.com', 'STRIPE.COM — quick read', 31540, [], { pricing: 'Pro $29/mo' });
+    const keikiModel = scriptedModel([
+      { tool: 'export_report', input: { domain: 'stripe.com' } },
+      { text: 'Report ready.' },
+    ]);
+    const keikiLoop = createAgentLoop(cfg({ PUBLIC_URL: '' }), db, api as unknown as Monid, { model: keikiModel });
+    const keikiAnswer = await keikiLoop('mcp:keiki', 'e3', 'send report', AbortSignal.timeout(1000));
+    expect(keikiAnswer).not.toContain('127.0.0.1');
+    expect(keikiAnswer).not.toContain('/report/stripe.com');
   } finally { db.close(); }
 });
 

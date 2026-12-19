@@ -51,9 +51,6 @@ export async function generateAttackPack(api: Monid, db: Store, chat: string, ra
     .slice(0, 3)
     .map(signal => ({ signal, label: labels[signal], evidence: oneLine(facts[signal], 140) }));
   if (!weaknesses.length) throw Error('No verified battlecard signals are saved yet. Run the battlecard first.');
-  while (weaknesses.length < 3) {
-    weaknesses.push({ signal: order[weaknesses.length]!, label: labels[order[weaknesses.length]!], evidence: facts[order[weaknesses.length]!] });
-  }
   const hooks = [hookFor(displayName, weaknesses[0], 0), hookFor(displayName, weaknesses[1] ?? weaknesses[0], 1)];
   const headline = `Switch from ${displayName} — clearer pricing, faster migration, no lock-in.`;
   const bullets = [

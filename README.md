@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Tests%20Passing-59-brightgreen?style=flat-square" alt="Tests Passing: 59">
+  <img src="https://img.shields.io/badge/Tests%20Passing-66-brightgreen?style=flat-square" alt="Tests Passing: 66">
   <img src="https://img.shields.io/badge/Keiki-iMessage-ff69b4?style=flat-square" alt="Keiki iMessage">
   <img src="https://img.shields.io/badge/Monid-API-6d28d9?style=flat-square" alt="Monid API">
   <img src="https://img.shields.io/badge/Bun-TypeScript-f9f1e0?style=flat-square&logo=bun&logoColor=black" alt="Bun + TypeScript">
@@ -64,8 +64,8 @@ Only SMS compliance commands (`STOP`, `UNSUBSCRIBE`, `CANCEL`, `START`) are dete
 
 ## Live War-Room
 
-- **Mission-Control Dashboard** — `GET /` dark-mode, zero-dependency SQLite dashboard with exact Monid spend, `$778/mo` replaced SaaS, competitors tracked, active watches, total cost saved %, live telemetry, and tracked competitor cards.
-- **Live Telemetry Feed** — `GET /api/telemetry` returns the latest 20 iMessage turns and tool calls with domain, latency, and exact micro-USD cost. Secrets are redacted and every string is XSS-escaped. The dashboard polls it every 2 seconds.
+- **Live Trace Dashboard** — `GET /` light Monid-style, zero-dependency SQLite dashboard with exact Monid spend, `$778/mo` replaced SaaS, competitors tracked, active watches, total cost saved %, live telemetry, and tracked competitor cards.
+- **Live Telemetry Feed** — `GET /api/telemetry` returns the latest 20 iMessage turns and tool calls with domain, latency, and exact micro-USD cost. Secrets are redacted and every string is XSS-escaped. The dashboard polls it every 1 second.
 - **Battlecard Report** — `GET /report/:domain` shows the 1-sentence "What it is" summary, clean signals, 0–100 Vulnerability Score bar, Buyer-Poach Radar, Attack Pack, pricing-watch history, exact cost receipt, CSV download, and an `Export PDF` button with clean `@media print` styling.
 - **CSV Export** — `GET /report/:domain.csv` downloads safe CSV with summary signals, receipt, vulnerability score/label, watch diffs, leads, and attack-pack headline.
 - **Head-to-Head Compare** — `GET /compare/:a/:b` shows both Vulnerability Scores, winner-by-signal teardown, 3 ways to beat both, combined receipt, and `Export PDF`.
@@ -101,7 +101,7 @@ flowchart LR
   Agent --> Firecrawl["Firecrawl Webhooks"]
   Firecrawl <--> SQLite["SQLite WAL ($0 Cache)"]
   Agent <--> SQLite
-  SQLite <--> WarRoom["Light-Studio War-Room (GET /, /report, /compare, PDF/CSV)"]
+  SQLite <--> WarRoom["War-Room (GET /, /report, /compare, PDF/CSV)"]
 ```
 
 1. **Keiki** delivers iMessage turns to the webhook.
@@ -109,7 +109,7 @@ flowchart LR
 3. **Monid** runs paid provider lookups in parallel (5-signal battlecard) and free live web search (grounding and Buyer-Poach Radar).
 4. **Firecrawl Webhooks** verify meaningful pricing changes, record diffs in SQLite, and send Keiki alerts with a 1-line **Recommended Counter-Move**.
 5. **SQLite WAL** stores snapshots, cost receipts, telemetry, artifacts, watches, and history so follow-ups and cached comparisons cost `$0`.
-6. The **Light-Studio War-Room** serves the Mission-Control dashboard, PDF-ready reports, CSVs, and comparisons from the same local SQLite data.
+6. The **War-Room** serves the live trace dashboard, PDF-ready reports, CSVs, and comparisons from the same local SQLite data.
 
 ### Core Tools
 
@@ -165,7 +165,7 @@ Every Monid call uses live schema inspection, cost caps, exact receipt capture, 
 - **Live Cost Receipt** — every battlecard, comparison, lead radar, and attack pack ends with real SQLite Monid spend:
   `Cost: $0.0325 via Monid · Killed ~$778/mo stack (Klue + Ahrefs + Brand24 + AdSpy) · Follow-ups: $0.00`
 - **Firecrawl Alerts + Digest** — daily pricing monitors, meaningful-change alerts with a concise **Recommended Counter-Move**, and a free watch digest.
-- **Mission-Control Dashboard + War-Room** — live telemetry, KPIs, tracked competitor cards, PDF-ready reports, CSVs, and comparisons.
+- **Live Trace Dashboard + War-Room** — live telemetry, KPIs, tracked competitor cards, PDF-ready reports, CSVs, and comparisons.
 - **Export from iMessage** — ask for a report link, export, or shareable summary.
 
 ---
@@ -197,7 +197,7 @@ bun run serve
 # Point the Keiki agent webhook to: https://<your-public-url>/keiki/turn
 ```
 
-Keiki polling mode (proactive iMessage alerts) uses `KEIKI_API_KEY`:
+Keiki inbox polling uses `KEIKI_API_KEY`. `bun run serve` polls the Keiki inbox too when the key is set, so one command runs the dashboard and iMessage replies. `bun run start` runs polling alone, without the dashboard:
 
 ```bash
 bun run start
@@ -222,7 +222,7 @@ bun run smoke
 bun run audit:live
 ```
 
-Current result: typecheck passes, **59 tests pass**, smoke passes, and the live schema audit passes **13 checks**.
+Current result: typecheck passes, **66 tests pass**, smoke passes, and the live schema audit passes **13 checks**.
 
 ---
 

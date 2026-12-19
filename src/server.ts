@@ -13,6 +13,8 @@ import { userMessage } from './utils/errors';
 import { firecrawl } from './webhooks/firecrawl';
 import { reportResponse, csvResponse, compareResponse } from './report-page';
 import { dashboardResponse, telemetryResponse } from './dashboard';
+import { pingKeiki, pollKeiki, sleep } from './keiki-poller';
+import { redact } from './utils/logger';
 
 const labels: Record<string, string> = { pricing: 'Pricing', seo: 'Search', ads: 'Meta ads', reddit: 'Reddit', jobs: 'Hiring' };
 
@@ -175,13 +177,14 @@ export function createApp(c: Config) {
         } catch (error) {
           if (abortSignal.aborted) return;
           logError('turn_work_failed', error);
-          await client.message('I could not complete that request. Try again.', { idempotencyKey: `error-${turn.turnId}` });
+          await client.message('I could not complete that request. Try again.', { idempotencyKey: `error-${turn.turnId}` })
+            .catch(sendError => logError('turn_error_reply_failed', sendError));
         }
       },
     });
     app = routes(handler, hook, db);
   }
-  return { app, close: () => db.close() };
+  return { app, run, close: () => db.close() };
 }
 
 export function appFor(c: Config) {
@@ -199,7 +202,7 @@ if (import.meta.main) {
     console.error(userMessage(error, 'Cannot start RivalText. Check .env and try again.'));
     process.exit(1);
   }
-  const { app, close } = created;
+  const { app, run, close } = created;
   let server;
   try {
     server = Bun.serve({ hostname: '127.0.0.1', port: c.PORT, fetch: app.fetch, idleTimeout: 60 });
@@ -209,14 +212,25 @@ if (import.meta.main) {
     process.exit(1);
   }
   log('listening');
+  const stop = new AbortController();
+  let poller: Promise<unknown> = Promise.resolve();
+  if (c.KEIKI_API_KEY) {
+    const key = c.KEIKI_API_KEY;
+    poller = pingKeiki(key)
+      .then(() => pollKeiki(key, run, stop.signal))
+      .catch(error => console.error(`Keiki polling not started: ${redact(error instanceof Error ? error.message : 'connection error')}`));
+  }
   let shuttingDown = false;
-  const shutdown = () => {
+  const shutdown = async () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    try { void Promise.resolve(server.stop(true)).catch(() => {}); } catch { /* already stopped */ }
+    stop.abort();
+    try { await server.stop(true); } catch { /* already stopped */ }
+    await Promise.race([poller, sleep(5000)]);
     try { close(); } catch { /* already closed */ }
     log('shutdown');
+    process.exit(0);
   };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
 }

@@ -17,7 +17,7 @@ export async function push(key: string, conversationId: string, message: string,
     await response.body?.cancel().catch(() => {});
     if (response.ok) return;
     if (response.status === 401 || response.status === 403) throw Error('Keiki rejected the message. Check KEIKI_API_KEY.');
-    if (response.status < 500 && response.status !== 429) throw Error('Keiki rejected the message. Check the connection and try again.');
+    if (response.status < 500 && response.status !== 429) throw Error(`Keiki rejected the message (HTTP ${response.status}). Check the request and try again.`);
     if (attempt === 2) break;
     const retryAfter = Number(response.headers.get('retry-after') ?? '0');
     const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 5) * 1000 : Math.min(1200, 300 * 2 ** attempt) + Math.floor(Math.random() * 150);
