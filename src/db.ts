@@ -9,6 +9,7 @@ export type Watch = {
   goal: string;
   status: 'active' | 'paused' | 'released';
   last_check_id: string | null;
+  alert_error: string | null;
 };
 export type Snapshot = { domain: string; card: string; cost_micro_usd: number | null; created: string; facts: string | null };
 export type TelemetryRow = {
@@ -92,6 +93,8 @@ export class Store {
       if (!telemetryColumns.some(column => column.name === 'endpoint')) db.run('ALTER TABLE telemetry ADD COLUMN endpoint TEXT');
       if (!telemetryColumns.some(column => column.name === 'message')) db.run('ALTER TABLE telemetry ADD COLUMN message TEXT');
       if (!telemetryColumns.some(column => column.name === 'http_status')) db.run('ALTER TABLE telemetry ADD COLUMN http_status INTEGER');
+      const monitorColumns = db.query<{ name: string }, []>('PRAGMA table_info(monitors)').all();
+      if (!monitorColumns.some(column => column.name === 'alert_error')) db.run('ALTER TABLE monitors ADD COLUMN alert_error TEXT');
     } catch {
       try { db?.close(); } catch { /* already closed */ }
       throw Error('Cannot open local database. Check DB_PATH in .env and folder permissions.');
@@ -337,7 +340,12 @@ export class Store {
   delivered(id: string, check: string) {
     this.db.transaction(() => {
       const result = this.db.run('UPDATE deliveries SET sent=1 WHERE monitor=? AND check_id=? AND sent=0', [id,check]);
-      if (result.changes === 1) this.db.run('UPDATE monitors SET last_check_id=? WHERE id=?', [check,id]);
+      if (result.changes === 1) this.db.run('UPDATE monitors SET last_check_id=?, alert_error=NULL WHERE id=?', [check,id]);
     }).immediate();
+  }
+
+  // Keeps the reason an alert could not be sent, so the dashboard can show it.
+  alertFailed(id: string, message: string) {
+    this.db.run('UPDATE monitors SET alert_error=? WHERE id=?', [message.slice(0, 200), id]);
   }
 }

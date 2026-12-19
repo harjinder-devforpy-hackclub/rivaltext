@@ -628,16 +628,20 @@ export function dashboardResponse(db?: Store) {
     else if (watch.status === 'paused' && !watchMap.has(watch.domain)) watchMap.set(watch.domain, 'paused');
   }
   const watchedDomains = [...watchMap.entries()].filter(([, state]) => state === 'active').map(([domain]) => domain);
+  const failedAlerts = new Map(watches.filter(watch => watch.status === 'active' && watch.alert_error).map(watch => [watch.domain, watch.alert_error ?? '']));
+  const alertWarning = (domain: string) => failedAlerts.has(domain)
+    ? `<p class="index-summary" style="color:var(--orange)">Alert not sent to Keiki: ${escapeHtml(failedAlerts.get(domain) ?? '')}</p>`
+    : '';
   const indexCards = watchedDomains.map(watchedDomain => {
     const snapshot = db?.latestAny(watchedDomain) ?? null;
-    if (!snapshot) return `<article class="index-item"><div class="index-top"><span class="index-domain">${escapeHtml(watchedDomain)}</span><span class="watch-badge active">Active watch</span></div><p class="index-summary">Not checked yet.</p></article>`;
+    if (!snapshot) return `<article class="index-item"><div class="index-top"><span class="index-domain">${escapeHtml(watchedDomain)}</span><span class="watch-badge active">Active watch</span></div><p class="index-summary">Not checked yet.</p>${alertWarning(watchedDomain)}</article>`;
     const facts = snapshotFacts(snapshot);
     const vulnerability = vulnerabilityFor(facts);
     const watch = watchMap.get(snapshot.domain);
     const badge = watch === 'active' ? 'Active watch' : watch === 'paused' ? 'Paused watch' : 'No watch';
     const domain = escapeHtml(snapshot.domain);
     const href = escapeHtml(encodeURIComponent(snapshot.domain));
-    return `<article class="index-item"><div class="index-top"><a class="index-domain" href="/report/${href}">${domain}</a><span class="watch-badge ${watch ?? 'none'}">${badge}</span></div><p class="index-summary">${escapeHtml(oneLineSummary(snapshot))}</p><div class="score-top"><span class="score-label">${escapeHtml(vulnerability.label)}</span><span class="score-caption">Vulnerability Score</span></div><div class="bar" role="img" aria-label="Vulnerability score ${vulnerability.score} out of 100"><div class="bar-fill ${scoreClass(vulnerability.score)}" style="width:${vulnerability.score}%"></div></div><div class="index-links"><a class="pill-btn primary" href="/report/${href}">Open Report</a><a class="pill-btn" href="/report/${href}.csv">CSV</a></div></article>`;
+    return `<article class="index-item"><div class="index-top"><a class="index-domain" href="/report/${href}">${domain}</a><span class="watch-badge ${watch ?? 'none'}">${badge}</span></div><p class="index-summary">${escapeHtml(oneLineSummary(snapshot))}</p>${alertWarning(snapshot.domain)}<div class="score-top"><span class="score-label">${escapeHtml(vulnerability.label)}</span><span class="score-caption">Vulnerability Score</span></div><div class="bar" role="img" aria-label="Vulnerability score ${vulnerability.score} out of 100"><div class="bar-fill ${scoreClass(vulnerability.score)}" style="width:${vulnerability.score}%"></div></div><div class="index-links"><a class="pill-btn primary" href="/report/${href}">Open Report</a><a class="pill-btn" href="/report/${href}.csv">CSV</a></div></article>`;
   }).join('');
   const initialCards = turns.length
     ? turns.map(turnCardHtml).join('')

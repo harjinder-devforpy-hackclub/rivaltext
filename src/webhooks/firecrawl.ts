@@ -3,7 +3,7 @@ import { unwrap, type Monid } from '../monid';
 import type { Store, Watch } from '../db';
 import { clean } from '../prompts';
 import { push } from '../keiki';
-import { logError } from '../utils/logger';
+import { logError, redact } from '../utils/logger';
 import { snapshotFacts } from '../tools/intel';
 import { recommendedCounterMove } from '../tools/vulnerability';
 
@@ -59,7 +59,12 @@ function watchDelivery(api: Monid, db: Store, key: string) {
       claimed = false;
       return 'sent';
     } catch (error) {
-      if (claimed) { try { db.release(monitorId, checkId); } catch { /* best effort */ } }
+      if (claimed) {
+        try {
+          db.release(monitorId, checkId);
+          db.alertFailed(monitorId, redact(error instanceof Error ? error.message : String(error)));
+        } catch { /* best effort */ }
+      }
       throw error;
     } finally { busy.delete(monitorId); }
   };
@@ -112,12 +117,11 @@ export function startWatchPoller(api: Monid, db: Store, key: string, everyMs = 1
             if (found.status !== 'completed' || found.summary.changed === 0 || handled.has(id) || db.seen(watch.id, found.id)) continue;
             const current = db.active(watch.id);
             if (!current) break;
+            // Each check gets one attempt. Only a busy watch is tried again on the next tick.
+            handled.add(id);
             try {
-              const outcome = await deliver(current, found.id);
-              if (outcome !== 'busy') handled.add(id);
+              if (await deliver(current, found.id) === 'busy') handled.delete(id);
             } catch (error) {
-              // One failed attempt per check: no retry every tick.
-              handled.add(id);
               logError('watch_alert_failed', error);
             }
           }
