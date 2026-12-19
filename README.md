@@ -9,13 +9,13 @@ Built for the Keiki x Monid "We Kill Hackathon". Powered by **Monid** (`monid.ai
 ## Features
 
 - **Natural iMessage Agent** — real tool-calling LLM loop with SQLite conversation memory and today's UTC date. Only `STOP`, `UNSUBSCRIBE`, `CANCEL`, and `START` are deterministic. No robotic menus.
-- **5-Signal Battlecard** — pricing, SEO/traffic, Meta ads, Reddit complaints, and hiring signals in parallel (~$0.03154).
+- **5-Signal Battlecard** — starts with a 1-sentence "What they do" summary from Firecrawl's homepage scrape, then pricing, SEO/traffic, Meta ads, real Reddit post evidence, and hiring signals in parallel (~$0.03254).
 - **Buyer-Poach Radar** — `find_switching_leads` searches Reddit through Monid's free live search ($0), ranks the top threads, extracts the exact pain point, and gives a non-spammy reply angle.
 - **Instant Attack Pack** — `generate_attack_pack` turns saved/live battlecard signals plus real customer complaints into 3 verified weaknesses, 2 ad hooks, and a "Switch from [Competitor]" landing-page hero + 3 bullets.
 - **Head-to-Head `vs` Mode** — `compare_competitors` fetches both competitors in parallel, reuses fresh SQLite snapshots at $0, and returns a winner-by-signal teardown, 3 ways to beat both, and a combined cost receipt.
-- **Live Web Search Grounding** — `live_web_search` calls Monid's free live web search before any current-events, launch, pricing, product, or "alternatives to X" answer. The agent never answers those from stale weights and never guesses what an unfamiliar product name means.
+- **Live Web Search Grounding** — `live_web_search` calls Monid's free live web search before any current-events, launch, pricing, product, or "alternatives to X" answer. Brand/definition questions ("what is X?", "tell me about X", "who makes X?") are forced through the tool even if the model thinks it knows the answer. A bare domain after a question like "what is it?" uses `describe_company` to read Firecrawl homepage content and answer the actual question instead of dumping a battlecard template.
 - **Live Cost Receipt** — every battlecard, comparison, lead radar, and attack pack ends with real Monid spend from SQLite:
-  `Cost: $0.0315 via Monid · Killed ~$778/mo stack (Klue + Ahrefs + Brand24 + AdSpy) · Follow-ups: $0.00`
+  `Cost: $0.0325 via Monid · Killed ~$778/mo stack (Klue + Ahrefs + Brand24 + AdSpy) · Follow-ups: $0.00`
   Cached runs show `$0.00 (cached)`; free runs show `$0.00 (Monid Free Social / SQLite cache)`.
 - **Firecrawl Alerts + Digest** — daily pricing-page monitors, meaningful-change alerts, and a `brief` / `digest` command that summarizes all watches and recent diffs for $0.
 - **Web War-Room** — shareable `GET /report/:domain` page, `GET /report/:domain.csv` download, and side-by-side `GET /compare/:a/:b` scorecard. Strictly HTML-escaped and read-only.
@@ -38,17 +38,18 @@ Built for the Keiki x Monid "We Kill Hackathon". Powered by **Monid** (`monid.ai
 
 | Action | Cost |
 |---|---:|
-| Firecrawl scrape | $0.001 |
+| Firecrawl pricing scrape | $0.001 |
+| Firecrawl homepage scrape ("What they do" summary) | $0.001 |
 | Ahrefs metrics | $0.02838 |
 | Meta ads | $0.00188 |
 | Reddit search | $0.00015 |
 | LinkedIn jobs | $0.00013 |
-| **5-signal battlecard** | **~$0.03154** |
+| **5-signal battlecard** | **~$0.03254** |
 | Live web search / Buyer-Poach Radar | $0.00 |
 | Saved follow-up, cached compare, watch digest | $0.00 |
 | Daily monitor setup | $0.00 |
 
-A battlecard costs about **$0.0315** and replaces a stack of Klue + Ahrefs + Brand24 + AdSpy estimated at **~$778/mo**.
+A battlecard costs about **$0.0325** and replaces a stack of Klue + Ahrefs + Brand24 + AdSpy estimated at **~$778/mo**. The exact micro-USD spend is stored in SQLite and shown in every receipt.
 
 ## Architecture
 
@@ -58,6 +59,7 @@ iMessage (Keiki)
   -> tool-calling LLM agent (today's UTC date + SQLite history + saved intel)
      tools:
        get_saved_intel(domain_or_query)
+       describe_company(domain)
        run_competitor_battlecard(domain)
        compare_competitors(domainA, domainB)
        find_switching_leads(competitor)
@@ -119,7 +121,10 @@ The LLM is a tool-calling agent (AI SDK `generateText` + `stepCountIs(4)`). Its 
 - Strict brand filtering removes unrelated companies
 - Local SQLite conversation memory, artifacts, and saved intel make follow-ups free
 - Live date injection and free live web search keep current answers fresh
-- Natural-language requests resolve company names to domains through tools
+- Forced tool routing guarantees brand/definition questions search live instead of answering from memory
+- Bare domains after questions scrape the homepage and answer the user's actual question
+- Natural-language requests resolve company names to domains through tools, including a free live-search fallback
+- Battlecards use real Reddit evidence, short clean empty signals, and always end with the exact receipt
 - Buyer-Poach Radar and Attack Pack run from real live search + saved evidence
 - Monitors record meaningful diffs and are released on request
 - Secret redaction, opt-out handling, webhook idempotency/retry, WAL SQLite, and graceful shutdown stay intact
@@ -182,7 +187,7 @@ bun run smoke
 bun run audit:live
 ```
 
-Current result: typecheck passes, 49 tests pass, smoke passes, and the live schema audit passes 13 checks.
+Current result: typecheck passes, 55 tests pass, smoke passes, and the live schema audit passes 13 checks.
 
 ## Safety and data
 

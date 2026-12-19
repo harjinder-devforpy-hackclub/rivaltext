@@ -26,6 +26,18 @@ export function parseFacts(raw: string | null): Partial<Facts> {
   }
 }
 
+export function snapshotSummary(snapshot: Snapshot): string {
+  if (!snapshot.facts) return '';
+  try {
+    const value = JSON.parse(snapshot.facts);
+    return value && typeof value === 'object' && typeof (value as Record<string, unknown>).summary === 'string'
+      ? (value as Record<string, string>).summary!
+      : '';
+  } catch {
+    return '';
+  }
+}
+
 export function snapshotFacts(snapshot: Snapshot): Facts {
   const stored = parseFacts(snapshot.facts);
   const facts = {} as Facts;

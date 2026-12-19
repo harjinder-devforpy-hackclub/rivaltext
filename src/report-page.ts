@@ -1,6 +1,6 @@
 import type { Store } from './db';
 import { normalize } from './utils/domain';
-import { snapshotFacts } from './tools/intel';
+import { snapshotFacts, snapshotSummary } from './tools/intel';
 import { labels, type Signal } from './tools/report';
 import { comparisonCard } from './tools/compare';
 import { receiptLine } from './tools/receipt';
@@ -91,6 +91,7 @@ export function reportResponse(db: Store | undefined, rawDomain: string) {
   const snapshot = db.latestAny(domain);
   if (!snapshot) return missingPage('Domain', rawDomain);
   const facts = snapshotFacts(snapshot);
+  const summary = snapshotSummary(snapshot);
   const receipt = receiptLine(snapshot.cost_micro_usd, snapshot.cost_micro_usd === 0 ? 'free' : 'live');
   const signals = (Object.keys(labels) as Signal[]).map(signal => `<div class="card"><div class="label">${escapeHtml(labels[signal])}</div><div class="value">${escapeHtml(facts[signal])}</div></div>`).join('');
   const changes = db.changes(domain);
@@ -100,7 +101,7 @@ export function reportResponse(db: Store | undefined, rawDomain: string) {
   const leads = artifactHtml(parseArtifact(db, domain, 'leads'));
   const attack = artifactHtml(parseArtifact(db, domain, 'attack'));
   const body = `
-<header class="top"><div><div class="kicker">RivalText War-Room</div><h1>${escapeHtml(domain)}</h1><p class="muted">5-signal competitive battlecard · saved ${escapeHtml(snapshot.created)} UTC</p></div><a class="button" href="/report/${encodeURIComponent(domain)}.csv">Download CSV</a></header>
+<header class="top"><div><div class="kicker">RivalText War-Room</div><h1>${escapeHtml(domain)}</h1><p class="muted">5-signal competitive battlecard · saved ${escapeHtml(snapshot.created)} UTC</p>${summary ? `<p>${escapeHtml(summary)}</p>` : ''}</div><a class="button" href="/report/${encodeURIComponent(domain)}.csv">Download CSV</a></header>
 <div class="receipt mono">${escapeHtml(receipt)}</div>
 <section class="section"><h2>Live signals</h2><div class="grid">${signals}</div></section>
 ${leads}${attack}

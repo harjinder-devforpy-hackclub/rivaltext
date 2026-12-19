@@ -142,7 +142,7 @@ test('natural-language competitor request resolves a domain and runs the battlec
     const loop = createAgentLoop(cfg(), db, api as unknown as Monid, { model });
     const answer = await loop('chat', 't4', 'check out Stripe', AbortSignal.timeout(1000));
     expect(answer).toContain('$29/mo');
-    expect(api.calls).toEqual(['pricing', 'seo', 'ads', 'reddit', 'jobs']);
+    expect(api.calls).toEqual(['pricing', 'seo', 'ads', 'reddit', 'jobs', 'pricing']);
     expect(db.latest('chat', 'stripe.com')).toBeTruthy();
   } finally { db.close(); }
 });

@@ -152,7 +152,7 @@ export function adsFact(raw: unknown, brandName: string): string {
   const outer = record(raw);
   const data = record(outer?.data) ?? outer;
   const results = list(data?.results);
-  if (!results.length) return 'No active ads returned.';
+  if (!results.length) return 'No active ads found.';
   const brandKey = key(brandName);
   const matching = results.filter(item => {
     const ad = record(item);
@@ -160,7 +160,7 @@ export function adsFact(raw: unknown, brandName: string): string {
     const page = key(text(ad.page_name));
     return page === brandKey || page.includes(brandKey);
   });
-  if (!matching.length) return `No matching active ads in ${results.length} returned.`;
+  if (!matching.length) return 'No active ads found for this brand.';
   const total = number(data?.searchResultsCount) ?? matching.length;
   const titles = unique(matching.map(item => {
     const ad = record(item);
@@ -176,7 +176,7 @@ export function redditFact(raw: unknown, brandName: string): string {
   const outer = record(raw);
   const data = record(outer?.data) ?? outer;
   const posts = list(data?.posts).length ? list(data?.posts) : list(data?.results);
-  if (!posts.length) return 'No posts returned.';
+  if (!posts.length) return 'No recent Reddit posts found.';
   const brandKey = key(brandName);
   const relevant = posts.filter(item => {
     const post = record(item);
@@ -184,16 +184,20 @@ export function redditFact(raw: unknown, brandName: string): string {
     return [post.title, post.subreddit, post.content_html, post.selftext, post.content]
       .some(value => key(text(value)).includes(brandKey));
   });
-  if (!relevant.length) return `No relevant posts in ${posts.length} returned.`;
+  if (!relevant.length) return 'No relevant posts found on Reddit.';
   const complaint = /(price|pricing|cost|expensive|bill|billing|charge|overcharg|refund|alternative|switch|leav|support|slow|cancel|issue|problem|complain|bad|worst|hate|frustrat)/i;
   const complaints = relevant.filter(item => {
     const post = record(item);
     return complaint.test(`${text(post?.title)} ${text(post?.content_html)} ${text(post?.selftext)}`);
   });
   const mentions = relevant.length === 1 ? 'post mentions' : 'posts mention';
-  if (!complaints.length) return oneLine(`${relevant.length} ${mentions} it; no clear complaint pattern.`, 150);
+  const top = record((complaints[0] ?? relevant[0]));
+  const title = oneLine(text(top?.title) || text(top?.content_html) || text(top?.selftext), 95);
+  const snippet = oneLine(text(top?.content_html) || text(top?.selftext) || text(top?.snippet), 75);
+  const evidence = title ? ` Top: "${title}${snippet && !title.includes(snippet.slice(0, 18)) ? ` — ${snippet}` : ''}".` : '';
+  if (!complaints.length) return oneLine(`${relevant.length} ${mentions} it; no clear complaint pattern.${evidence}`, 150);
   const flags = complaints.length === 1 ? 'flags' : 'flag';
-  return oneLine(`${relevant.length} ${mentions} it; ${complaints.length} ${flags} complaints.`, 150);
+  return oneLine(`${relevant.length} ${mentions} it; ${complaints.length} ${flags} complaints.${evidence}`, 150);
 }
 
 export function jobsFact(raw: unknown, brandName: string): string {
@@ -203,7 +207,7 @@ export function jobsFact(raw: unknown, brandName: string): string {
     : list(data?.jobs).length ? list(data?.jobs)
     : list(data?.results).length ? list(data?.results)
     : list(data?.data);
-  if (!rows.length) return 'No roles returned.';
+  if (!rows.length) return 'No open roles found.';
   const brandKey = key(brandName);
   const matching = rows.filter(item => {
     const row = record(item);
@@ -212,7 +216,7 @@ export function jobsFact(raw: unknown, brandName: string): string {
     if (!company) return false;
     return company === brandKey || company.includes(brandKey) || brandKey.includes(company);
   });
-  if (!matching.length) return `No matching company roles in ${rows.length} returned.`;
+  if (!matching.length) return 'No open roles found for this company.';
   const counts = { customer: 0, growth: 0, gtm: 0, deliverability: 0, other: 0 };
   for (const item of matching) {
     const title = text(record(item)?.title);
@@ -243,8 +247,41 @@ export function buildFacts(domain: string, raw: Partial<Record<Signal, unknown>>
   };
 }
 
-export function cardFor(domain: string, facts: Facts): string {
+export function homepageSummary(raw: unknown): string {
+  const outer = record(raw);
+  const data = record(outer?.data) ?? outer;
+  const metadata = record(data?.metadata);
+  const description = text(metadata?.description) || text(metadata?.ogDescription) || text(metadata?.og_description) || text(data?.description);
+  if (description.trim()) return oneLine(description, 180);
+  const markdown = text(data?.markdown);
+  const flat = markdown
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`#>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const sentences = flat.split(/(?<=[.!?])\s+/)
+    .map(item => item.trim())
+    .filter(item => item.length >= 35 && !/^(?:pricing|features|login|sign up|log in|cookie|privacy|terms|menu|nav|home)\b/i.test(item));
+  if (sentences.length) return oneLine(sentences.slice(0, 2).join(' '), 180);
+  const title = text(metadata?.title) || text(metadata?.ogTitle);
+  return title ? oneLine(title, 180) : 'Homepage summary unavailable.';
+}
+
+export function homepageExcerpt(raw: unknown, limit = 2600): string {
+  const outer = record(raw);
+  const data = record(outer?.data) ?? outer;
+  const metadata = record(data?.metadata);
+  const markdown = text(data?.markdown);
+  const description = text(metadata?.description) || text(data?.description);
+  const title = text(metadata?.title);
+  const body = oneLine(markdown, limit) || oneLine(description, limit) || oneLine(title, limit);
+  return body;
+}
+
+export function cardFor(domain: string, facts: Facts, summary = ''): string {
   const header = `${domain.toUpperCase()} — quick read`;
+  const intro = summary ? `What they do: ${oneLine(summary, 145)}` : '';
   const body = names.map(name => `• ${labels[name]}: ${oneLine(facts[name] || 'Unavailable', 145)}`).join('\n');
-  return clip(`${header}\n\n${body}`, 1199);
+  return clip([header, intro, body].filter(Boolean).join('\n\n'), 1199);
 }

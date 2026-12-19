@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { adsFact, buildFacts, cardFor, jobsFact, pricingFact, redditFact, seoFact } from '../src/tools/report';
+import { adsFact, buildFacts, cardFor, homepageSummary, jobsFact, pricingFact, redditFact, seoFact } from '../src/tools/report';
 import { replyParts } from '../src/prompts';
 
 const pricing = {
@@ -88,7 +88,7 @@ test('ads and jobs ignore unrelated companies', () => {
   expect(adsFact(ads, 'klaviyo')).not.toContain('Wrong company');
   expect(jobsFact(jobs, 'klaviyo')).toBe('11 roles: 5 customer success, 3 growth/product, 2 marketing systems, 1 deliverability.');
   expect(jobsFact(jobs, 'klaviyo')).not.toContain('TATCHA');
-  expect(jobsFact({ rows: [{ company: '', title: 'Senior Engineer' }] }, 'klaviyo')).toBe('No matching company roles in 1 returned.');
+  expect(jobsFact({ rows: [{ company: '', title: 'Senior Engineer' }] }, 'klaviyo')).toBe('No open roles found for this company.');
 });
 
 const tasktra = {
@@ -116,8 +116,19 @@ test('pricing rejects non-tier headings and payout numbers', () => {
 
 test('Reddit rejects unrelated posts and never invents complaints', () => {
   const fact = redditFact(reddit, 'klaviyo');
-  expect(fact).toBe('No relevant posts in 2 returned.');
-  expect(redditFact({ posts: [{ title: 'Klaviyo pricing is too expensive', subreddit: 'shopify' }] }, 'klaviyo')).toBe('1 post mentions it; 1 flags complaints.');
+  expect(fact).toBe('No relevant posts found on Reddit.');
+  const one = redditFact({ posts: [{ title: 'Klaviyo pricing is too expensive', subreddit: 'shopify' }] }, 'klaviyo');
+  expect(one).toContain('1 post mentions it; 1 flags complaints.');
+  expect(one).toContain('Klaviyo pricing is too expensive');
+  expect(one).not.toContain('returned');
+});
+
+test('homepage summary comes from Firecrawl metadata or page text and starts the battlecard', () => {
+  const raw = { success: true, data: { markdown: '# Monid\nMonid is a pay-per-call AI tool marketplace for agents and teams.', metadata: { description: 'Monid is the pay-per-call AI tool marketplace for agents.' } } };
+  expect(homepageSummary(raw)).toContain('pay-per-call AI tool marketplace');
+  const facts = buildFacts('klaviyo.com', { pricing, seo, ads, reddit, jobs });
+  const card = cardFor('klaviyo.com', facts, homepageSummary(raw));
+  expect(card.indexOf('What they do:')).toBeLessThan(card.indexOf('• Pricing:'));
 });
 
 test('battlecard is plain text, under 1200 characters, and labels each signal once', () => {

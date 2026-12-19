@@ -22,13 +22,16 @@ function makeApi(options: { searchResults?: unknown[]; delay?: number; cost?: nu
     release: { success: true },
   };
   const api = {
-    run: async (name: string) => {
+    run: async (name: string, input?: { body?: { url?: string } }) => {
       calls.push(name);
       active++;
       maxActive = Math.max(maxActive, active);
       if (name !== 'search') await Bun.sleep(options.delay ?? 6);
       active--;
-      return { output: outputs[name] ?? {}, receipt: { provider: 'test', endpoint: '/x', cost: name === 'search' ? 0 : (options.cost ?? 6310), http: 200, status: 'COMPLETED' } };
+      const output = name === 'pricing' && input?.body?.url === 'https://linear.app/'
+        ? { success: true, data: { markdown: '# Linear\nLinear helps product teams plan and ship work faster.', metadata: { description: 'Linear helps product teams plan and ship work faster.' } } }
+        : outputs[name] ?? {};
+      return { output, receipt: { provider: 'test', endpoint: '/x', cost: name === 'search' ? 0 : (options.cost ?? 6310), http: 200, status: 'COMPLETED' } };
     },
   } as unknown as Monid;
   return { api, calls, maxActive: () => maxActive };
@@ -41,13 +44,14 @@ test('battlecard appends the real dynamic cost receipt and keeps it when split f
     const { api } = makeApi({ cost: 6308 });
     const card = await scout(api, db, 'chat', 'stripe.com', AbortSignal.timeout(3000));
     expect(card).toContain('STRIPE.COM — quick read');
-    expect(card).toContain('Cost: $0.0315 via Monid');
+    expect(card).toContain('What they do:');
+    expect(card).toContain('Cost: $0.0378 via Monid');
     expect(card).toContain('Killed ~$778/mo stack (Klue + Ahrefs + Brand24 + AdSpy)');
     expect(card).toContain('Follow-ups: $0.00');
-    expect(db.latest('chat', 'stripe.com')?.cost_micro_usd).toBe(31540);
+    expect(db.latest('chat', 'stripe.com')?.cost_micro_usd).toBe(37848);
     const parts = replyParts(card);
     expect(parts.length).toBeGreaterThanOrEqual(5);
-    expect(parts.at(-1)).toContain('Cost: $0.0315 via Monid');
+    expect(parts.at(-1)).toContain('Cost: $0.0378 via Monid');
     expect(parts.every(part => part.length <= 1199)).toBe(true);
   } finally { db.close(); }
 });
@@ -107,7 +111,7 @@ test('head-to-head compare fetches both domains in parallel, adds combined recei
     db.begin('chat', 't');
     const { api, calls, maxActive } = makeApi({ delay: 8, cost: 6310 });
     const result = await compareCompetitors(api, db, 'chat', 'linear.app', 'jira.com', AbortSignal.timeout(3000));
-    expect(calls.filter(name => name === 'pricing').length).toBe(2);
+    expect(calls.filter(name => name === 'pricing').length).toBe(4);
     expect(maxActive()).toBeGreaterThanOrEqual(2);
     expect(result.card).toContain('LINEAR.APP vs JIRA.COM');
     expect(result.card).toContain('• Pricing');
@@ -116,7 +120,7 @@ test('head-to-head compare fetches both domains in parallel, adds combined recei
     expect(result.card).toContain('• Reddit');
     expect(result.card).toContain('• Hiring');
     expect(result.card).toContain('3 ways to beat both');
-    expect(result.card).toContain('Cost: $0.0631 via Monid');
+    expect(result.card).toContain('Cost: $0.0757 via Monid');
     const before = calls.length;
     const cached = await compareCompetitors(api, db, 'chat', 'linear.app', 'jira.com', AbortSignal.timeout(3000));
     expect(calls.length).toBe(before);
