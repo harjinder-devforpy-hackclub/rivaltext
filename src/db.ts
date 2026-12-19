@@ -106,26 +106,32 @@ export class Store {
   }
 
   seen(id: string, check: string): boolean {
-    return !!this.db.query('SELECT 1 FROM deliveries WHERE monitor=? AND check_id=? AND sent=1').get(id,check);
+    return !!this.db.query('SELECT 1 FROM deliveries WHERE monitor=? AND check_id=?').get(id,check);
   }
 
-  // Reserve before sending. A failed push stays reserved so the webhook can
-  // retry with the same idempotency key. A delivered check is never resent.
+  // Reserve before sending. A failed push can release its claim, then the
+  // webhook retry uses the same idempotency key. A delivered check never resends.
   claim(id: string, check: string): boolean {
     return this.db.transaction(() => {
       const watch = this.active(id);
       if (!watch || watch.last_check_id === check || this.seen(id,check)) return false;
-      const existing = this.db.query<{sent:number}, [string,string]>('SELECT sent FROM deliveries WHERE monitor=? AND check_id=?').get(id,check);
-      if (existing) {
-        const user = this.db.query<{stopped:number}, [string]>('SELECT stopped FROM users WHERE chat=?').get(watch.chat);
-        return !user?.stopped;
-      }
       const reserved = this.db.run(
         'UPDATE users SET alerts=alerts+1 WHERE chat=? AND alerts<2 AND stopped=0', [watch.chat]
       );
       if (reserved.changes !== 1) return false;
       this.db.run('INSERT INTO deliveries(monitor,check_id) VALUES(?,?)', [id,check]);
       return true;
+    }).immediate();
+  }
+
+  release(id: string, check: string) {
+    this.db.transaction(() => {
+      const row = this.db.query<{sent:number}, [string,string]>('SELECT sent FROM deliveries WHERE monitor=? AND check_id=?').get(id,check);
+      if (!row || row.sent === 1) return;
+      const watch = this.db.query<{chat:string}, [string]>('SELECT chat FROM monitors WHERE id=?').get(id);
+      if (this.db.run('DELETE FROM deliveries WHERE monitor=? AND check_id=? AND sent=0', [id,check]).changes === 1 && watch) {
+        this.db.run('UPDATE users SET alerts=MAX(alerts-1,0) WHERE chat=?', [watch.chat]);
+      }
     }).immediate();
   }
 

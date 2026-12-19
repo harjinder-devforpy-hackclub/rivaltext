@@ -167,7 +167,7 @@ bun run smoke
 bun run audit:live
 ```
 
-Current result: typecheck passes, 28 tests pass, smoke passes, and the live schema audit passes 12 checks.
+Current result: typecheck passes, 29 tests pass, smoke passes, and the live schema audit passes 12 checks.
 
 ## Safety and data
 

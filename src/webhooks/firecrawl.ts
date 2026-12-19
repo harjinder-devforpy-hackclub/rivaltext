@@ -32,6 +32,7 @@ export function firecrawl(api:Monid,db:Store,key:string){
     if(!key||watch.chat==='local-terminal')return new Response(null,{status:503});
     if(busy.has(monitorId)||Date.now()-(last.get(monitorId)??0)<2000)return new Response(null,{status:429});
     busy.add(monitorId);last.set(monitorId,Date.now());
+    let claimed=false;
     try{
       const listing=unwrap(await api.run('checks',{pathParams:{monitorId},queryParams:{limit:10}}));
       const {data}=z.object({success:z.literal(true),data:z.array(check)}).parse(listing);
@@ -40,11 +41,14 @@ export function firecrawl(api:Monid,db:Store,key:string){
       const verified=unwrap(await api.run('detail',{pathParams:{monitorId,checkId}}));
       const reason=verifiedReason(verified,monitorId,checkId,watch.domain);
       if(!reason||!db.claim(monitorId,checkId))return quiet();
+      claimed=true;
       const target=watch.chat.startsWith('mcp:')?watch.chat.slice(4):watch.chat;
       await push(key,target,`RIVAL ALERT · ${watch.domain}\n${reason}`,`alert-${monitorId}-${checkId}`);
       db.delivered(monitorId,checkId);
+      claimed=false;
       return quiet();
     }catch{
+      if(claimed){try{db.release(monitorId,checkId);}catch{/* best effort */}}
       log('alert_verification_or_delivery_failed',503);
       return new Response(null,{status:503});
     }finally{busy.delete(monitorId);}

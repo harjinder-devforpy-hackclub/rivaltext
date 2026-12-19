@@ -55,6 +55,33 @@ test('local chat cannot create a watch that never alerts',async()=>{
     expect(db.list('local-terminal')).toEqual([]);
   }finally{db.close()}
 });
+test('failed alert send releases its claim for webhook retry',async()=>{
+  const db=new Store(':memory:');
+  const originalFetch=globalThis.fetch;
+  try{
+    db.begin('user','turn');db.watch('user',monitorId,'klaviyo.com','price');
+    const api={run:async(name:string)=>{
+      const output=name==='checks'
+        ? {success:true,data:[{id:checkId,monitorId,status:'completed',summary:{changed:1}}]}
+        : {success:true,data:{id:checkId,monitorId,status:'completed',summary:{changed:1},pages:[{url:'https://klaviyo.com/pricing',status:'changed',judgment:{meaningful:true,reason:'New price'}}]}};
+      return {output,receipt:{provider:'firecrawl',runId:'r',cost:0,http:200,status:'COMPLETED'}};
+    }} as unknown as Monid;
+    const handler=firecrawl(api,db,'key');
+    const request=()=>new Request('http://localhost/webhooks/firecrawl',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(event)});
+    let fail=true;
+    globalThis.fetch=(async(url:string|URL|Request)=>{
+      if(!String(url).includes('onkeiki'))throw Error('unexpected fetch');
+      return new Response(null,{status:fail?500:200});
+    }) as typeof fetch;
+    expect((await handler(request())).status).toBe(503);
+    expect(db.seen(monitorId,checkId)).toBe(false);
+    fail=false;
+    expect((await handler(request())).status).toBe(204);
+    expect(db.seen(monitorId,checkId)).toBe(true);
+  }finally{
+    globalThis.fetch=originalFetch;db.close();
+  }
+});
 test('non-active monitor is released if creation is not usable',async()=>{
   const db=new Store(':memory:');
   try{
