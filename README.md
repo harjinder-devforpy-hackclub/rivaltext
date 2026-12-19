@@ -66,9 +66,9 @@ Only SMS compliance commands (`STOP`, `UNSUBSCRIBE`, `CANCEL`, `START`) are dete
 
 - **Mission-Control Dashboard** — `GET /` dark-mode, zero-dependency SQLite dashboard with exact Monid spend, `$778/mo` replaced SaaS, competitors tracked, active watches, total cost saved %, live telemetry, and tracked competitor cards.
 - **Live Telemetry Feed** — `GET /api/telemetry` returns the latest 20 iMessage turns and tool calls with domain, latency, and exact micro-USD cost. Secrets are redacted and every string is XSS-escaped. The dashboard polls it every 2 seconds.
-- **Battlecard Report** — `GET /report/:domain` shows the 1-sentence "What it is" summary, clean signals, 0–100 Vulnerability Score bar, Buyer-Poach Radar, Attack Pack, pricing-watch history, exact cost receipt, CSV download, and a `Save as PDF` button with clean `@media print` styling.
+- **Battlecard Report** — `GET /report/:domain` shows the 1-sentence "What it is" summary, clean signals, 0–100 Vulnerability Score bar, Buyer-Poach Radar, Attack Pack, pricing-watch history, exact cost receipt, CSV download, and an `Export PDF` button with clean `@media print` styling.
 - **CSV Export** — `GET /report/:domain.csv` downloads safe CSV with summary signals, receipt, vulnerability score/label, watch diffs, leads, and attack-pack headline.
-- **Head-to-Head Compare** — `GET /compare/:a/:b` shows both Vulnerability Scores, winner-by-signal teardown, 3 ways to beat both, combined receipt, and `Save as PDF`.
+- **Head-to-Head Compare** — `GET /compare/:a/:b` shows both Vulnerability Scores, winner-by-signal teardown, 3 ways to beat both, combined receipt, and `Export PDF`.
 - **Clean 404s** — invalid or unchecked domains get a friendly HTML page; malformed webhooks return clean `400` JSON.
 
 ```bash

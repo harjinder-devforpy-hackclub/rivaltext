@@ -21,6 +21,10 @@ export type TelemetryRow = {
   latency_ms: number;
   cost_micro_usd: number;
   status: string;
+  platform: string | null;
+  endpoint: string | null;
+  message: string | null;
+  http_status: number | null;
   created: string;
 };
 
@@ -76,12 +80,18 @@ export class Store {
           id INTEGER PRIMARY KEY, chat TEXT NOT NULL, turn_id TEXT, kind TEXT NOT NULL DEFAULT 'tool',
           tool TEXT NOT NULL, domain TEXT, latency_ms INTEGER NOT NULL DEFAULT 0,
           cost_micro_usd INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'ok',
+          platform TEXT, endpoint TEXT, message TEXT, http_status INTEGER,
           created TEXT DEFAULT CURRENT_TIMESTAMP
         );
         CREATE INDEX IF NOT EXISTS telemetry_recent ON telemetry(id DESC);
       `);
       const columns = db.query<{ name: string }, []>('PRAGMA table_info(snapshots)').all();
       if (!columns.some(column => column.name === 'facts')) db.run('ALTER TABLE snapshots ADD COLUMN facts TEXT');
+      const telemetryColumns = db.query<{ name: string }, []>('PRAGMA table_info(telemetry)').all();
+      if (!telemetryColumns.some(column => column.name === 'platform')) db.run('ALTER TABLE telemetry ADD COLUMN platform TEXT');
+      if (!telemetryColumns.some(column => column.name === 'endpoint')) db.run('ALTER TABLE telemetry ADD COLUMN endpoint TEXT');
+      if (!telemetryColumns.some(column => column.name === 'message')) db.run('ALTER TABLE telemetry ADD COLUMN message TEXT');
+      if (!telemetryColumns.some(column => column.name === 'http_status')) db.run('ALTER TABLE telemetry ADD COLUMN http_status INTEGER');
     } catch {
       try { db?.close(); } catch { /* already closed */ }
       throw Error('Cannot open local database. Check DB_PATH in .env and folder permissions.');
@@ -180,17 +190,58 @@ export class Store {
     ).get()?.total ?? 0;
   }
 
-  recordTelemetry(event: { chat: string; turnId?: string | null; kind: 'turn' | 'tool'; tool: string; domain?: string | null; latencyMs: number; costMicroUsd: number; status?: string }) {
+  recordTelemetry(event: { chat: string; turnId?: string | null; kind: 'turn' | 'tool'; tool: string; domain?: string | null; latencyMs: number; costMicroUsd: number; status?: string; platform?: string | null; endpoint?: string | null; message?: string | null; httpStatus?: number | null }) {
     this.db.run(
-      'INSERT INTO telemetry(chat,turn_id,kind,tool,domain,latency_ms,cost_micro_usd,status) VALUES(?,?,?,?,?,?,?,?)',
+      'INSERT INTO telemetry(chat,turn_id,kind,tool,domain,latency_ms,cost_micro_usd,status,platform,endpoint,message,http_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
       [event.chat, event.turnId ?? null, event.kind, event.tool.slice(0, 80), event.domain?.slice(0, 120) ?? null,
-        Math.max(0, Math.round(event.latencyMs)), Math.max(0, Math.round(event.costMicroUsd)), (event.status ?? 'ok').slice(0, 20)]
+        Math.max(0, Math.round(event.latencyMs)), Math.max(0, Math.round(event.costMicroUsd)), (event.status ?? 'ok').slice(0, 20),
+        event.platform?.slice(0, 80) ?? null, event.endpoint?.slice(0, 160) ?? null, event.message?.slice(0, 500) ?? null, event.httpStatus ?? null]
     );
   }
 
-  recentTelemetry(limit = 20) {
+  startTurn(event: { chat: string; turnId: string; message: string; channel?: string; domain?: string | null }) {
+    const result = this.db.run(
+      'INSERT INTO telemetry(chat,turn_id,kind,tool,platform,endpoint,message,domain,status) VALUES(?,?,?,?,?,?,?,?,?)',
+      [event.chat, event.turnId, 'turn', 'turn', event.channel ?? 'Keiki', 'inbound', event.message.slice(0, 500), event.domain?.slice(0, 120) ?? null, 'running']
+    );
+    return Number(result.lastInsertRowid);
+  }
+
+  startRequest(event: { chat: string; turnId?: string | null; tool: string; platform: string; endpoint: string; domain?: string | null }) {
+    const result = this.db.run(
+      'INSERT INTO telemetry(chat,turn_id,kind,tool,platform,endpoint,domain,status) VALUES(?,?,?,?,?,?,?,?)',
+      [event.chat, event.turnId ?? null, 'tool', event.tool.slice(0, 80), event.platform.slice(0, 80), event.endpoint.slice(0, 160), event.domain?.slice(0, 120) ?? null, 'running']
+    );
+    const id = Number(result.lastInsertRowid);
+    if (event.turnId && event.domain) {
+      this.db.run("UPDATE telemetry SET domain=? WHERE turn_id=? AND kind='turn' AND (domain IS NULL OR domain='')", [event.domain.slice(0, 120), event.turnId]);
+    }
+    return id;
+  }
+
+  finishTelemetry(id: number, update: { status: string; latencyMs: number; costMicroUsd: number; httpStatus?: number | null }) {
+    this.db.run(
+      'UPDATE telemetry SET status=?, latency_ms=?, cost_micro_usd=?, http_status=COALESCE(?,http_status) WHERE id=?',
+      [update.status.slice(0, 20), Math.max(0, Math.round(update.latencyMs)), Math.max(0, Math.round(update.costMicroUsd)), update.httpStatus ?? null, id]
+    );
+  }
+
+  finishTurn(id: number, update: { status: string; latencyMs: number; costMicroUsd: number; domain?: string | null }) {
+    this.finishTelemetry(id, update);
+    if (update.domain) {
+      this.db.run("UPDATE telemetry SET domain=? WHERE id=? AND (domain IS NULL OR domain='')", [update.domain.slice(0, 120), id]);
+    }
+  }
+
+  freeCachedCalls() {
+    return this.db.query<{ count: number }, []>(
+      "SELECT COUNT(*) AS count FROM telemetry WHERE kind='tool' AND cost_micro_usd=0 AND status NOT IN ('error')"
+    ).get()?.count ?? 0;
+  }
+
+  recentTelemetry(limit = 80) {
     return this.db.query<TelemetryRow, [number]>(
-      'SELECT id,chat,turn_id,kind,tool,domain,latency_ms,cost_micro_usd,status,created FROM telemetry ORDER BY id DESC LIMIT ?'
+      'SELECT id,chat,turn_id,kind,tool,domain,latency_ms,cost_micro_usd,status,platform,endpoint,message,http_status,created FROM telemetry ORDER BY id DESC LIMIT ?'
     ).all(limit);
   }
 

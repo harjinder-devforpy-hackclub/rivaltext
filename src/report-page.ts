@@ -27,39 +27,47 @@ function csvCell(value: unknown) {
 }
 
 const style = `
-:root{color-scheme:dark light;--bg:#0b0d12;--panel:#131722;--panel2:#1a2030;--ink:#f4f6fb;--muted:#9aa6bf;--line:#273047;--accent:#7cf7c4;--accent2:#8db4ff;--warn:#ffcf70}
-@media(prefers-color-scheme:light){:root{--bg:#f6f7fb;--panel:#ffffff;--panel2:#eef1f8;--ink:#121621;--muted:#566179;--line:#d7dcea;--accent:#087f5b;--accent2:#1f5fd1;--warn:#9a5b00}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+:root{color-scheme:light;--canvas:#F7F9FC;--card:#FFFFFF;--border:#E2E8F0;--ink:#0F172A;--secondary:#475569;--muted:#94A3B8;--blue:#2563EB;--blue-wash:#DBEAFE;--emerald:#059669;--emerald-wash:#D1FAE5;--coral:#EA580C;--coral-wash:#FFEDD5;--warn:#EA580C}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background-color:var(--canvas);background-image:radial-gradient(circle at 15% 0%,#E6F0FF 0%,transparent 45%),radial-gradient(circle at 85% 0%,#EDF6FF 0%,transparent 40%);color:var(--ink);font:400 15px/1.55 Inter,-apple-system,BlinkMacSystemFont,sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:1080px;margin:0 auto;padding:36px 20px 64px}
-header.top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:24px}
-.kicker{color:var(--accent);text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:700}
-h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:8px 0 6px;letter-spacing:-.03em}
-h2{font-size:18px;margin:0 0 12px;letter-spacing:-.01em}
-p{margin:0}.muted{color:var(--muted)}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+header.top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--border);padding-bottom:22px;margin-bottom:24px}
+.kicker{display:inline-flex;align-items:center;gap:8px;color:var(--blue);background:var(--blue-wash);border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600;letter-spacing:.02em}
+h1{font-size:clamp(28px,5vw,44px);font-weight:700;line-height:1.05;margin:10px 0 6px;letter-spacing:-.025em}
+h2{font-size:18px;font-weight:600;margin:0 0 12px;letter-spacing:-.025em}
+p{margin:0}.muted{color:var(--muted)}.secondary-text{color:var(--secondary)}.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
+.tabular{font-variant-numeric:tabular-nums}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0 26px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 17px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
-.card .label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.12em;font-weight:700;margin-bottom:7px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px 17px;box-shadow:0 8px 30px rgba(15,23,42,.04)}
+.card .label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:600;margin-bottom:7px}
 .card .value{font-size:14px;overflow-wrap:anywhere}
-.receipt{background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:13px 15px;margin:18px 0;font-size:13px;overflow-wrap:anywhere}
-.button{display:inline-block;background:var(--accent);color:#08110d;text-decoration:none;font-weight:700;border-radius:9px;padding:9px 13px;font-size:13px;border:0;cursor:pointer;font-family:inherit}
-.button.secondary{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.receipt{background:var(--card);border:1px solid var(--border);border-left:4px solid var(--emerald);border-radius:16px;padding:13px 15px;margin:18px 0;font-size:13px;color:var(--secondary);box-shadow:0 8px 30px rgba(15,23,42,.04);overflow-wrap:anywhere}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-@media(prefers-color-scheme:light){.button:not(.secondary){color:#fff}}
+.pill-btn{display:inline-flex;align-items:center;gap:6px;background:var(--card);color:var(--ink);text-decoration:none;font:600 13px/1 Inter,-apple-system,BlinkMacSystemFont,sans-serif;border:1px solid var(--border);border-radius:999px;padding:9px 15px;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease}
+.pill-btn:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,23,42,.08)}
+.pill-btn.primary{background:var(--blue);border-color:var(--blue);color:#FFFFFF}
 .section{margin:26px 0}.list{list-style:none;padding:0;margin:0;display:grid;gap:10px}
-.list li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 15px;overflow-wrap:anywhere}
-.list a{color:var(--accent2);text-decoration:none}.list a:hover{text-decoration:underline}
-.small{font-size:12px}.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:3px 9px;margin:0 6px 6px 0;font-size:12px;color:var(--muted)}
-pre.teardown{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+.list li{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:13px 15px;overflow-wrap:anywhere;box-shadow:0 8px 30px rgba(15,23,42,.04)}
+.list a{color:var(--blue);text-decoration:none}.list a:hover{text-decoration:underline}
+.small{font-size:12px}
+.tag{display:inline-block;font:500 11px/1 'JetBrains Mono',ui-monospace,monospace;color:var(--secondary);background:#F1F5F9;border-radius:999px;padding:4px 9px;margin:0 6px 6px 0}
+.bar{height:8px;border-radius:999px;background:#EEF2F7;overflow:hidden;margin-top:8px}
+.bar-fill{height:100%;border-radius:999px}
+.bar-fill.emerald{background:var(--emerald)}.bar-fill.blue{background:var(--blue)}.bar-fill.coral{background:var(--coral)}
+pre.teardown{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(15,23,42,.04);font:13px/1.6 'JetBrains Mono',ui-monospace,monospace;color:var(--secondary)}
 .compare{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:640px){.compare{grid-template-columns:1fr}}
 .warn{color:var(--warn)}
-@media print{body{background:#fff!important;color:#000!important}main{max-width:none!important;padding:0!important}.no-print{display:none!important}.card,.receipt,.list li,pre.teardown{background:#fff!important;color:#000!important;border-color:#bbb!important;box-shadow:none!important;break-inside:avoid}.button{display:none!important}.muted{color:#444!important}a{color:#000!important}}
+.saved{display:inline-flex;align-items:center;gap:6px;background:var(--emerald-wash);color:var(--emerald);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}
+.saved::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--emerald)}
+@media print{@page{margin:14mm}body{background:#fff!important;color:#000!important;font-size:12px}main{max-width:none!important;padding:0!important}.no-print{display:none!important}.card,.receipt,.list li,pre.teardown{background:#fff!important;color:#000!important;border:1px solid #CBD5E1!important;box-shadow:none!important;break-inside:avoid}.kicker,.saved{background:none!important;color:#000!important;padding:0!important}.bar{border:1px solid #CBD5E1}.muted,.secondary-text{color:#444!important}a{color:#000!important}h1{font-size:26px}}
 `;
 
 function page(title: string, body: string, status = 200) {
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>${escapeHtml(title)}</title><style>${style}</style></head><body><main>${body}</main></body></html>`, {
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(title)}</title><style>${style}</style></head><body><main>${body}</main></body></html>`, {
     status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" },
   });
 }
 
@@ -88,6 +96,10 @@ function artifactHtml(payload: any) {
   return '';
 }
 
+function scoreClass(score: number) {
+  return score >= 70 ? 'coral' : score >= 45 ? 'blue' : 'emerald';
+}
+
 export function reportResponse(db: Store | undefined, rawDomain: string) {
   if (!db) return missingPage('Domain', rawDomain);
   let domain: string;
@@ -106,9 +118,9 @@ export function reportResponse(db: Store | undefined, rawDomain: string) {
   const leads = artifactHtml(parseArtifact(db, domain, 'leads'));
   const attack = artifactHtml(parseArtifact(db, domain, 'attack'));
   const body = `
-<header class="top"><div><div class="kicker">RivalText War-Room</div><h1>${escapeHtml(domain)}</h1><p class="muted">5-signal competitive battlecard · saved ${escapeHtml(snapshot.created)} UTC</p>${summary ? `<p>${escapeHtml(summary)}</p>` : ''}</div><div class="actions no-print"><button type="button" class="button" onclick="window.print()">Save as PDF</button><a class="button secondary" href="/report/${encodeURIComponent(domain)}.csv">Download CSV</a></div></header>
+<header class="top"><div><div class="kicker">RivalText War-Room</div><h1>${escapeHtml(domain)}</h1><p class="secondary-text">5-signal competitive battlecard · <span class="saved">Saved ${escapeHtml(snapshot.created)} UTC</span></p>${summary ? `<p class="secondary-text">${escapeHtml(summary)}</p>` : ''}</div><div class="actions no-print"><button type="button" class="pill-btn primary" onclick="window.print()">Export PDF</button><a class="pill-btn" href="/report/${encodeURIComponent(domain)}.csv">Download CSV</a></div></header>
 <div class="receipt mono">${escapeHtml(receipt)}</div>
-<section class="section"><h2>Vulnerability Score</h2><div class="card"><div class="label">Competitor Vulnerability</div><div class="value"><strong>${escapeHtml(vulnerability.label)}</strong></div></div></section>
+<section class="section"><h2>Vulnerability Score</h2><div class="card"><div class="label">Competitor Vulnerability</div><div class="value"><strong class="tabular">${vulnerability.score}/100</strong> · ${escapeHtml(vulnerability.label)}</div><div class="bar" role="img" aria-label="Vulnerability score ${vulnerability.score} out of 100"><div class="bar-fill ${scoreClass(vulnerability.score)}" style="width:${vulnerability.score}%"></div></div></div></section>
 <section class="section"><h2>Live signals</h2><div class="grid">${signals}</div></section>
 ${leads}${attack}
 <section class="section"><h2>Pricing-watch history</h2>${history}</section>
@@ -157,7 +169,7 @@ export function compareResponse(db: Store | undefined, rawA: string, rawB: strin
   const receipt = receiptLine(combined, combined === 0 ? 'free' : 'live');
   const rows = (Object.keys(labels) as Signal[]).map(signal => `<div class="card"><div class="label">${escapeHtml(labels[signal])}</div><div class="compare"><div><div class="muted small mono">${escapeHtml(a)}</div>${escapeHtml(fa[signal])}</div><div><div class="muted small mono">${escapeHtml(b)}</div>${escapeHtml(fb[signal])}</div></div></div>`).join('');
   const body = `
-<header class="top"><div><div class="kicker">RivalText War-Room · Head-to-head</div><h1>${escapeHtml(a)} <span class="muted">vs</span> ${escapeHtml(b)}</h1><p class="muted">${escapeHtml(left.created)} UTC · ${escapeHtml(right.created)} UTC</p></div><div class="actions no-print"><button type="button" class="button" onclick="window.print()">Save as PDF</button></div></header>
+<header class="top"><div><div class="kicker">RivalText War-Room · Head-to-head</div><h1>${escapeHtml(a)} <span class="muted">vs</span> ${escapeHtml(b)}</h1><p class="secondary-text">${escapeHtml(left.created)} UTC · ${escapeHtml(right.created)} UTC</p></div><div class="actions no-print"><button type="button" class="pill-btn primary" onclick="window.print()">Export PDF</button></div></header>
 <div class="receipt mono">${escapeHtml(receipt)}</div>
 <section class="section"><h2>Vulnerability scores</h2><div class="grid"><div class="card"><div class="label">Vulnerability · ${escapeHtml(a)}</div><div class="value"><strong>${escapeHtml(va.label)}</strong></div></div><div class="card"><div class="label">Vulnerability · ${escapeHtml(b)}</div><div class="value"><strong>${escapeHtml(vb.label)}</strong></div></div></div></section>
 <section class="section"><h2>Signal scorecard</h2><div class="grid">${rows}</div></section>

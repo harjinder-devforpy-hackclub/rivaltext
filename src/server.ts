@@ -73,20 +73,29 @@ export function createAgentLoop(c: Config, db: Store, api: Monid, hooks: AgentHo
     if (!rawText) return;
     const text = rawText.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, 3000);
     if (!text) return;
+    const channel = chat.startsWith('local') ? 'Local terminal' : 'Keiki';
+    const startTurnRow = () => {
+      try { return db.startTurn({ chat, turnId, message: text, channel }); } catch { return null; }
+    };
     if (/^(?:stop|unsubscribe|cancel)[\s!.,?]*$/i.test(text)) {
       if (!db.newTurn(chat, turnId)) return;
+      const turnRow = startTurnRow();
       db.opt(chat, true, Date.now());
+      if (turnRow !== null) { try { db.finishTurn(turnRow, { status: 'completed', latencyMs: 0, costMicroUsd: 0 }); } catch { /* telemetry is best effort */ } }
       return 'You are opted out. Reply START to resume.';
     }
     if (/^start[\s!.,?]*$/i.test(text)) {
       if (!db.newTurn(chat, turnId)) return;
+      const turnRow = startTurnRow();
       db.opt(chat, false, Date.now());
+      if (turnRow !== null) { try { db.finishTurn(turnRow, { status: 'completed', latencyMs: 0, costMicroUsd: 0 }); } catch { /* telemetry is best effort */ } }
       return 'You are opted in. Send a competitor domain to begin.';
     }
     if (!db.begin(chat, turnId)) return;
     db.addMessage(chat, 'user', text);
     const startedAt = Date.now();
     const spendBefore = db.spendForChat(chat);
+    const turnRow = startTurnRow();
     let answer = '';
     if (!modelReady) answer = aiMissing();
     else {
@@ -104,7 +113,10 @@ export function createAgentLoop(c: Config, db: Store, api: Monid, hooks: AgentHo
           logError(`agent_attempt_${attempt + 1}`, error);
         }
       }
-      if (signal.aborted) return;
+      if (signal.aborted) {
+        if (turnRow !== null) { try { db.finishTurn(turnRow, { status: 'error', latencyMs: Date.now() - startedAt, costMicroUsd: Math.max(0, db.spendForChat(chat) - spendBefore) }); } catch { /* telemetry is best effort */ } }
+        return;
+      }
       if (!answer) {
         if (lastError) logError('agent_failed', lastError);
         const saved = db.snapshots(chat, 1)[0];
@@ -112,12 +124,14 @@ export function createAgentLoop(c: Config, db: Store, api: Monid, hooks: AgentHo
       }
     }
     if (!answer) answer = 'I could not answer that right now. Try again.';
-    try {
-      db.recordTelemetry({
-        chat, turnId, kind: 'turn', tool: 'turn', domain: db.latest(chat)?.domain ?? null,
-        latencyMs: Date.now() - startedAt, costMicroUsd: Math.max(0, db.spendForChat(chat) - spendBefore), status: 'ok',
-      });
-    } catch { /* telemetry is best effort */ }
+    if (turnRow !== null) {
+      try {
+        db.finishTurn(turnRow, {
+          status: 'completed', latencyMs: Math.max(0, Date.now() - startedAt),
+          costMicroUsd: Math.max(0, db.spendForChat(chat) - spendBefore), domain: db.latest(chat)?.domain ?? null,
+        });
+      } catch { /* telemetry is best effort */ }
+    }
     db.addMessage(chat, 'assistant', answer);
     return answer;
   };

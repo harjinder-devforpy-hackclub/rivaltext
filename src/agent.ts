@@ -2,7 +2,7 @@ import { generateText, stepCountIs, tool, type LanguageModel, type ModelMessage 
 import { z } from 'zod';
 import type { Config } from './config';
 import type { Store } from './db';
-import type { Monid } from './monid';
+import type { Monid, Service } from './monid';
 import { clean } from './prompts';
 import { userMessage } from './utils/errors';
 import { logError } from './utils/logger';
@@ -26,10 +26,86 @@ function domainFromInput(input: unknown): string | null {
   return first('domain') || first('domain_or_query') || first('competitor') || first('query') || null;
 }
 
+const platformMeta: Record<Service, { platform: string; endpoint: string }> = {
+  pricing: { platform: 'Firecrawl', endpoint: '/scrape' },
+  create: { platform: 'Firecrawl', endpoint: '/monitors/create' },
+  checks: { platform: 'Firecrawl', endpoint: '/monitors/checks' },
+  detail: { platform: 'Firecrawl', endpoint: '/monitors/checks/detail' },
+  pause: { platform: 'Firecrawl', endpoint: '/monitors/pause' },
+  release: { platform: 'Firecrawl', endpoint: '/monitors/release' },
+  seo: { platform: 'Ahrefs', endpoint: '/site-explorer/metrics' },
+  ads: { platform: 'Meta Ads', endpoint: 'scrapecreators' },
+  reddit: { platform: 'Reddit', endpoint: '/reddit/search' },
+  jobs: { platform: 'LinkedIn', endpoint: 'crawl4ai' },
+  stack: { platform: 'DataForSEO', endpoint: '/domain/domain-technologies' },
+  search: { platform: 'Exa / Search', endpoint: '/free/search' },
+};
+
+const localToolTrace: Record<string, { platform: string; endpoint: string }> = {
+  get_saved_intel: { platform: 'SQLite Cache', endpoint: 'cache hit' },
+  run_digest: { platform: 'SQLite Cache', endpoint: 'cache hit' },
+  list_watches: { platform: 'SQLite Cache', endpoint: 'watch list' },
+  export_report: { platform: 'SQLite Cache', endpoint: 'report link' },
+};
+
+function domainFromProviderInput(input: unknown): string | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const record = input as Record<string, any>;
+  const candidates = [record?.body?.url, record?.queryParams?.target, record?.queryParams?.q, record?.queryParams?.query, record?.body?.target];
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 120);
+  }
+  return null;
+}
+
+function tracedApi(api: Monid, db: Store, chat: string, turnId: string, getDomain: () => string | null, onProviderCall: () => void): Monid {
+  return new Proxy(api as any, {
+    get(target, property, receiver) {
+      if (property === 'run') {
+        return async (name: Service, input: unknown, cancel?: AbortSignal) => {
+          const meta = platformMeta[name] ?? { platform: String(name), endpoint: 'request' };
+          const domain = getDomain() ?? domainFromProviderInput(input);
+          let rowId: number | null = null;
+          try {
+            rowId = db.startRequest({ chat, turnId, tool: String(name), platform: meta.platform, endpoint: meta.endpoint, domain });
+          } catch { /* telemetry is best effort */ }
+          onProviderCall();
+          const started = Date.now();
+          try {
+            const result = await target.run(name, input as any, cancel);
+            const cost = typeof result?.receipt?.cost === 'number' && Number.isFinite(result.receipt.cost)
+              ? Math.round(result.receipt.cost * 1_000_000) : 0;
+            if (rowId !== null) {
+              try {
+                db.finishTelemetry(rowId, {
+                  status: 'ok', latencyMs: Date.now() - started, costMicroUsd: cost,
+                  httpStatus: typeof result?.receipt?.http === 'number' ? result.receipt.http : 200,
+                });
+              } catch { /* telemetry is best effort */ }
+            }
+            return result;
+          } catch (error) {
+            if (rowId !== null) {
+              try { db.finishTelemetry(rowId, { status: 'error', latencyMs: Date.now() - started, costMicroUsd: 0 }); } catch { /* telemetry is best effort */ }
+            }
+            throw error;
+          }
+        };
+      }
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as Monid;
+}
+
 function instrumentTools<T extends Record<string, any>>(
   tools: T,
-  onCall: (name: string, input: unknown, status: 'ok' | 'error', latencyMs: number, costMicroUsd: number) => void,
-  spend: () => number,
+  hooks: {
+    before: (name: string, input: unknown, domain: string | null) => number | null;
+    afterLocal: (rowId: number, status: 'ok' | 'error', latencyMs: number) => void;
+    fallback: (name: string, input: unknown, status: 'ok' | 'error', latencyMs: number, domain: string | null) => void;
+    providerCalls: () => number;
+  },
 ): T {
   const wrapped: Record<string, any> = {};
   const completed = new Map<string, Promise<unknown>>();
@@ -44,12 +120,18 @@ function instrumentTools<T extends Record<string, any>>(
         if (existing) return existing;
         const run = (async () => {
           const started = Date.now();
-          const before = spend();
+          const domain = domainFromInput(input);
+          const providerBefore = hooks.providerCalls();
+          const localRowId = hooks.before(name, input, domain);
           let status: 'ok' | 'error' = 'ok';
           try { return await definition.execute(input, options); }
           catch (error) { status = 'error'; throw error; }
           finally {
-            try { onCall(name, input, status, Date.now() - started, Math.max(0, spend() - before)); } catch { /* telemetry is best effort */ }
+            const latencyMs = Date.now() - started;
+            try {
+              if (localRowId !== null) hooks.afterLocal(localRowId, status, latencyMs);
+              else if (name !== 'respond_directly' && hooks.providerCalls() === providerBefore) hooks.fallback(name, input, status, latencyMs, domain);
+            } catch { /* telemetry is best effort */ }
           }
         })();
         completed.set(key, run);
@@ -339,25 +421,60 @@ export async function runAgent(c: Config, db: Store, api: Monid, model: Language
   if (recent.at(-1)?.role === 'user' && recent.at(-1)?.content === text) recent.pop();
   const history = recent.slice(-10).map(message => ({ role: message.role, content: message.content })) as ModelMessage[];
   const ctx: { exportUrl?: string; receipt?: string; leads?: { title: string; reply_angle: string }[] } = {};
-  const toolsWithCtx = instrumentTools(
-    toolsFor(c, db, api, chat, signal, ctx),
-    (name, input, status, latencyMs, costMicroUsd) => {
-      db.recordTelemetry({ chat, turnId, kind: 'tool', tool: name, domain: domainFromInput(input), latencyMs, costMicroUsd, status });
+  let activeDomain: string | null = null;
+  let providerCalls = 0;
+  const apiWithTrace = tracedApi(api, db, chat, turnId, () => activeDomain, () => { providerCalls += 1; });
+  const recordFallback = (name: string, _input: unknown, status: 'ok' | 'error', latencyMs: number, domain: string | null) => {
+    let rowId: number | null = null;
+    try {
+      rowId = db.startRequest({
+        chat, turnId, tool: name, platform: 'SQLite Cache', endpoint: status === 'ok' ? 'cache hit' : 'local error', domain,
+      });
+      if (rowId !== null) db.finishTelemetry(rowId, { status, latencyMs, costMicroUsd: 0, httpStatus: status === 'ok' ? 200 : null });
+    } catch { /* telemetry is best effort */ }
+  };
+  const toolsWithCtx = instrumentTools(toolsFor(c, db, apiWithTrace, chat, signal, ctx), {
+    before: (name, _input, domain) => {
+      activeDomain = domain;
+      const local = localToolTrace[name];
+      if (!local) return null;
+      try { return db.startRequest({ chat, turnId, tool: name, platform: local.platform, endpoint: local.endpoint, domain }); }
+      catch { return null; }
     },
-    () => db.spendForChat(chat),
-  );
-  const messages: ModelMessage[] = [...history, { role: 'user', content: text }];
-  const result = await generateText({
-    model,
-    system: systemPrompt(new Date(), db.snapshots(chat, 3), db.profile(chat) ?? null),
-    messages,
-    tools: toolsWithCtx,
-    prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber === 0 ? 'required' : 'auto' }),
-    stopWhen: stepCountIs(5),
-    abortSignal: signal,
-    maxOutputTokens: 900,
-    maxRetries: 0,
+    afterLocal: (rowId, status, latencyMs) => {
+      db.finishTelemetry(rowId, { status, latencyMs, costMicroUsd: 0, httpStatus: status === 'ok' ? 200 : null });
+    },
+    fallback: recordFallback,
+    providerCalls: () => providerCalls,
   });
+  const messages: ModelMessage[] = [...history, { role: 'user', content: text }];
+  let llmRowId: number | null = null;
+  try {
+    llmRowId = db.startRequest({ chat, turnId, tool: 'llm', platform: 'LLM', endpoint: 'chat/completions', domain: activeDomain });
+  } catch { /* telemetry is best effort */ }
+  const llmStarted = Date.now();
+  let result: any;
+  try {
+    result = await generateText({
+      model,
+      system: systemPrompt(new Date(), db.snapshots(chat, 3), db.profile(chat) ?? null),
+      messages,
+      tools: toolsWithCtx,
+      prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber === 0 ? 'required' : 'auto' }),
+      stopWhen: stepCountIs(5),
+      abortSignal: signal,
+      maxOutputTokens: 900,
+      maxRetries: 0,
+    });
+    if (llmRowId !== null) {
+      try { db.finishTelemetry(llmRowId, { status: 'ok', latencyMs: Date.now() - llmStarted, costMicroUsd: 0, httpStatus: 200 }); } catch { /* telemetry is best effort */ }
+    }
+  } catch (error) {
+    if (llmRowId !== null) {
+      try { db.finishTelemetry(llmRowId, { status: 'error', latencyMs: Date.now() - llmStarted, costMicroUsd: 0 }); } catch { /* telemetry is best effort */ }
+    }
+    throw error;
+  }
   let answer = clean(result.text ?? '', 2400);
   if (ctx.leads?.length && !answer.toLowerCase().includes('reply angle')) {
     const angles = ctx.leads.map((lead, index) => `${index + 1}. ${lead.reply_angle}`).join('\n');

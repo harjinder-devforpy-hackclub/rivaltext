@@ -57,11 +57,12 @@ test('Mission-Control dashboard and telemetry API show KPIs, cards, redaction, X
     expect(home.status).toBe(200);
     expect(home.headers.get('content-type')).toContain('text/html');
     const html = await home.text();
-    for (const text of ['Total Monid Spend', '$0.032540', '$778/mo', 'Competitors Tracked', 'Active Pricing Watches', 'Total Cost Saved', 'Live Telemetry Feed', 'Tracked Competitors', 'Vulnerability Score', 'Active watch', '75/100 · High Poach Opportunity', 'Open report', '/report/stripe.com.csv', 'data-compare-domain="stripe.com"', '<option value="linear.app">linear.app</option>']) {
+    for (const text of ['Total Spend (', '$0.0325', 'Free/Cached Calls', 'SaaS Replaced ($778/mo)', 'Killed ~$778/mo SaaS', 'Live · Keiki + Monid', 'Competitors Tracked 2', 'Active Pricing Watches 1', 'Total Cost Saved', 'Live request trace', 'Tracked Competitors', 'Vulnerability Score', 'Active watch', '75/100 · High Poach Opportunity', '/report/stripe.com.csv', '/compare/']) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain('<script>alert("linear")');
     expect(html).toContain('&lt;script&gt;alert(&quot;linear&quot;)&lt;/script&gt;');
+    expect(html).not.toContain('<script>alert(1)');
 
     const telemetry = await app.request('/api/telemetry');
     expect(telemetry.status).toBe(200);
@@ -79,6 +80,36 @@ test('Mission-Control dashboard and telemetry API show KPIs, cards, redaction, X
     expect(json.stats.competitors_tracked).toBe(2);
     expect(json.stats.active_pricing_watches).toBe(1);
     expect(Number(json.stats.total_cost_saved_percent.replace('%', ''))).toBeGreaterThan(99);
+  } finally { db.close(); }
+});
+
+test('in-flight and completed request rows show platform, endpoint, status, latency, and price on /api/telemetry and /', async () => {
+  const db = new Store(':memory:');
+  try {
+    const turnRow = db.startTurn({ chat: 'chat', turnId: 'live-1', message: 'check <b>firecrawl.com</b>', channel: 'iMessage', domain: 'firecrawl.com' });
+    const requestRow = db.startRequest({ chat: 'chat', turnId: 'live-1', tool: 'scrape', platform: 'Firecrawl', endpoint: '/scrape', domain: 'firecrawl.com' });
+    const app = routes(async () => new Response('no', { status: 503 }), async () => new Response(null, { status: 204 }), db);
+
+    const running = await (await app.request('/api/telemetry')).json() as any;
+    expect(running.turns[0].status).toBe('running');
+    expect(running.turns[0].message).toContain('&lt;b&gt;firecrawl.com&lt;/b&gt;');
+    expect(running.turns[0].requests[0]).toMatchObject({ platform: 'Firecrawl', endpoint: '/scrape', status: 'running' });
+
+    db.finishTelemetry(requestRow, { status: 'ok', latencyMs: 380, costMicroUsd: 1000, httpStatus: 200 });
+    db.finishTurn(turnRow, { status: 'completed', latencyMs: 900, costMicroUsd: 1000, domain: 'firecrawl.com' });
+
+    const done = await (await app.request('/api/telemetry')).json() as any;
+    expect(done.turns[0].status).toBe('completed');
+    expect(done.turns[0].cost_usd).toBe('$0.0010');
+    expect(done.turns[0].requests[0]).toMatchObject({ platform: 'Firecrawl', endpoint: '/scrape', status: 'ok', latency_ms: 380, http_status: 200, price_tag: '$0.0010' });
+
+    const html = await (await app.request('/')).text();
+    expect(html).toContain('Firecrawl');
+    expect(html).toContain('/scrape');
+    expect(html).toContain('$0.0010');
+    expect(html).toContain('Completed');
+    expect(html).toContain('&lt;b&gt;firecrawl.com&lt;/b&gt;');
+    expect(html).not.toContain('<b>firecrawl.com</b>');
   } finally { db.close(); }
 });
 
@@ -107,7 +138,7 @@ test('agent turns record iMessage and tool-call telemetry with domain, latency, 
     const rows = db.recentTelemetry(20);
     const toolRow = rows.find(row => row.kind === 'tool');
     const turnRow = rows.find(row => row.kind === 'turn');
-    expect(toolRow?.tool).toBe('live_web_search');
+    expect(toolRow?.tool).toBe('search');
     expect(toolRow?.domain).toContain('OpenAI latest model launch');
     expect(toolRow?.cost_micro_usd).toBe(0);
     expect(toolRow?.latency_ms).toBeGreaterThanOrEqual(0);
@@ -115,7 +146,7 @@ test('agent turns record iMessage and tool-call telemetry with domain, latency, 
     expect(turnRow?.latency_ms).toBeGreaterThanOrEqual(0);
     const app = routes(async () => new Response('no', { status: 503 }), async () => new Response(null, { status: 204 }), db);
     const json = await (await app.request('/api/telemetry')).json() as any;
-    expect(json.events.some((event: any) => event.kind === 'tool' && event.tool === 'live_web_search')).toBe(true);
+    expect(json.events.some((event: any) => event.kind === 'tool' && event.tool === 'search')).toBe(true);
     expect(json.events.some((event: any) => event.kind === 'turn' && event.tool === 'turn')).toBe(true);
   } finally { db.close(); }
 });
@@ -159,7 +190,7 @@ test('pricing-change webhook alert includes a recommended counter-move in the Ke
   }
 });
 
-test('report and compare pages show vulnerability score, Save as PDF button, print CSS, and CSV score columns', async () => {
+test('report and compare pages show vulnerability score, Export PDF button, print CSS, and CSV score columns', async () => {
   const db = new Store(':memory:');
   try {
     db.begin('chat', 'seed');
@@ -174,13 +205,13 @@ test('report and compare pages show vulnerability score, Save as PDF button, pri
     const app = routes(async () => new Response('no', { status: 503 }), async () => new Response(null, { status: 204 }), db);
     const report = await (await app.request('/report/example.com')).text();
     expect(report).toContain('Vulnerability Score');
-    expect(report).toContain('Save as PDF');
+    expect(report).toContain('Export PDF');
     expect(report).toContain('window.print()');
     expect(report).toContain('@media print');
     expect(report).toContain('Download CSV');
     const compare = await (await app.request('/compare/example.com/other.com')).text();
     expect(compare).toContain('Vulnerability scores');
-    expect(compare).toContain('Save as PDF');
+    expect(compare).toContain('Export PDF');
     expect(compare).toContain('window.print()');
     expect(compare).toContain('@media print');
     const csv = await (await app.request('/report/example.com.csv')).text();
