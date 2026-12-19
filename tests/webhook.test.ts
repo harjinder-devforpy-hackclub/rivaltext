@@ -4,7 +4,7 @@ import {routes,watchIntent} from '../src/server';
 import {Store} from '../src/db';
 import {firecrawl,parseHint,verifiedReason} from '../src/webhooks/firecrawl';
 import {Monid} from '../src/monid';
-import {creation} from '../src/tools/monitor';
+import {creation,monitor} from '../src/tools/monitor';
 
 const monitorId=crypto.randomUUID(),checkId=crypto.randomUUID();
 const event={type:'monitor.check.completed',id:checkId,data:[{monitorId,checkId,reason:'forged'}]};
@@ -44,4 +44,32 @@ test('daily pricing request and explicit watch management',()=>{
   expect(watchIntent('Do not watch their pricing')).toBeUndefined();
   expect(watchIntent('pause klaviyo.com')).toBe('pause');
   expect(creation('klaviyo.com','https://example.com','Price').body.targets[0]?.urls).toEqual(['https://klaviyo.com/pricing']);
+});
+test('local chat cannot create a watch that never alerts',async()=>{
+  const db=new Store(':memory:');
+  try{
+    db.begin('local-terminal','t');
+    const api={run:async()=>{throw Error('unexpected create')}} as unknown as Monid;
+    const answer=await monitor(api,db,'local-terminal','klaviyo.com','watch','https://example.com',AbortSignal.timeout(1000));
+    expect(answer).toContain('Alerts need Keiki');
+    expect(db.list('local-terminal')).toEqual([]);
+  }finally{db.close()}
+});
+test('non-active monitor is released if creation is not usable',async()=>{
+  const db=new Store(':memory:');
+  try{
+    db.begin('user','t');
+    const calls:string[]=[];
+    const api={run:async(name:string)=>{
+      calls.push(name);
+      if(name==='create')return {output:{success:true,data:{id:monitorId,status:'paused'}},receipt:{provider:'firecrawl',runId:'r1',cost:0,http:200,status:'COMPLETED'}};
+      return {output:{success:true},receipt:{provider:'firecrawl',runId:'r2',cost:0,http:200,status:'COMPLETED'}};
+    }} as unknown as Monid;
+    let error:Error|undefined;
+    try{await monitor(api,db,'user','klaviyo.com','watch','https://example.com',AbortSignal.timeout(1000));}
+    catch(err){error=err as Error;}
+    expect(error?.message).toBe('Monitor was not active');
+    expect(calls).toEqual(['create','release']);
+    expect(db.list('user')).toEqual([]);
+  }finally{db.close()}
 });

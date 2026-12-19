@@ -17,3 +17,13 @@ test('deduplicates turns, snapshots and alert cap; resets only on a user reply',
     s.opt('c',false,201);expect(s.begin('c','t4')).toBe(true);
   } finally { s.close(); }
 });
+
+test('failed alert retry stops after opt-out',()=>{
+  const s=new Store(':memory:');
+  try{
+    s.begin('c','t1');s.watch('c','m1','klaviyo.com','Pricing only');
+    expect(s.claim('m1','a')).toBe(true);
+    s.opt('c',true,100);
+    expect(s.claim('m1','a')).toBe(false);
+  } finally { s.close(); }
+});

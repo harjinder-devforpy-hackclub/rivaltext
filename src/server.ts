@@ -199,10 +199,16 @@ export function appFor(c: Config) {
   }
   const handler = createKeikiHandler({
     signingSecret: c.KEIKI_SIGNING_SECRET,
-    onOptStatusChanged(event) { db.opt(event.conversationId, event.optedOut, Date.parse(event.occurredAt)); },
+    onOptStatusChanged(event) {
+      const time = Date.parse(event.occurredAt);
+      if (Number.isFinite(time)) db.opt(event.conversationId, event.optedOut, time);
+    },
     async onTurn({ turn, client, abortSignal }: KeikiTurnContext) {
       if (turn.silent || turn.heldBack || turn.quietLoop || abortSignal.aborted) return;
-      const text = turn.messages.filter(m => !m.silent && !m.screening?.flagged).map(m => m.text.trim()).join('\n').trim();
+      const text = turn.messages
+        .filter(m => !m.silent && !m.screening?.flagged)
+        .map(m => (m.text ?? (m as { content?: string }).content ?? '').trim())
+        .filter(Boolean).join('\n').trim();
       try {
         const answer = await run(turn.conversationId, turn.turnId, text, abortSignal);
         if (answer && !abortSignal.aborted) {

@@ -116,7 +116,10 @@ export class Store {
       const watch = this.active(id);
       if (!watch || watch.last_check_id === check || this.seen(id,check)) return false;
       const existing = this.db.query<{sent:number}, [string,string]>('SELECT sent FROM deliveries WHERE monitor=? AND check_id=?').get(id,check);
-      if (existing) return true;
+      if (existing) {
+        const user = this.db.query<{stopped:number}, [string]>('SELECT stopped FROM users WHERE chat=?').get(watch.chat);
+        return !user?.stopped;
+      }
       const reserved = this.db.run(
         'UPDATE users SET alerts=alerts+1 WHERE chat=? AND alerts<2 AND stopped=0', [watch.chat]
       );

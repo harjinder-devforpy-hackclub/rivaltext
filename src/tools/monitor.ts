@@ -24,6 +24,7 @@ export async function monitor(api:Monid,db:Store,chat:string,domain:string,actio
     if(!db.change(chat,target.id,status))throw Error('Watch not found');
     return `${domain} watch ${status}.`;
   }
+  if(chat==='local-terminal')return 'Alerts need Keiki. Use iMessage to create a watch.';
   if(active)return `Already watching ${domain} daily.`;
   if(entries.length)return `Release the paused watch for ${domain} first.`;
   const key=JSON.stringify([chat,domain]);
@@ -32,8 +33,9 @@ export async function monitor(api:Monid,db:Store,chat:string,domain:string,actio
   try{
     const goal='Only report actual changes to plan prices, charges, or free-tier limits. Ignore wording, formatting and navigation.';
     const result=await api.run('create',creation(domain,publicUrl,goal),signal);
-    const created=z.object({success:z.literal(true),data:z.object({id:z.uuid(),status:z.literal('active')})}).parse(unwrap(result));
+    const created=z.object({success:z.literal(true),data:z.object({id:z.uuid(),status:z.string()})}).parse(unwrap(result));
     try {
+      if(created.data.status!=='active')throw Error('Monitor was not active');
       db.watch(chat,created.data.id,domain,goal);
     } catch (error) {
       try { await api.run('release',{pathParams:{monitorId:created.data.id}},AbortSignal.timeout(15000)); } catch { /* best effort */ }
