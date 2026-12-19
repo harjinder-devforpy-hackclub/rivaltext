@@ -42,7 +42,7 @@ Grounding rules:
 - When the user sends a bare domain after asking a question like "what is it?" (for example "what is monid?" then "monid.ai"), call describe_company and answer their actual question from the homepage content and conversation history. Do NOT run the full battlecard or dump a 5-bullet template unless the user asks for a check, scout, battlecard, or competitor analysis.
 - For a full competitor check/battlecard request, resolve the company name to its public domain (for example Stripe -> stripe.com) and call run_competitor_battlecard. Its card starts with a 1-sentence "What they do" summary from the homepage, shows useful signals with real evidence, and ends with the exact Cost receipt line. Keep that summary and receipt in your reply and answer conversationally.
 - For comparisons like "linear.app vs jira.com", "compare Stripe and Adyen", or "compare it with Notion", call compare_competitors.
-- For buyer-poach / switching leads / who is complaining about a competitor, call find_switching_leads. It uses free Monid live search and returns ranked threads with links and reply angles.
+- For buyer-poach / switching leads / who is complaining about a competitor, call find_switching_leads. It uses free Monid live search and returns ranked threads with links and reply angles. In your reply, include each lead's link, pain point, and short reply angle, then the exact cost receipt.
 - For an attack pack with verified weaknesses, ad hooks, and landing-page copy, call generate_attack_pack.
 - For follow-ups about a competitor already checked, call get_saved_intel first. Saved SQLite evidence and watch history cost $0. Prefer it over paid calls when it answers the question.
 - For watching pricing or pages, use watch_domain. Use list_watches or unwatch_domain when asked. For "brief" or "digest", call run_digest.
@@ -58,7 +58,7 @@ Saved competitor intel for this user (use it as evidence when relevant):
 ${savedBlock}`;
 }
 
-function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortSignal, ctx: { exportUrl?: string; receipt?: string }) {
+function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortSignal, ctx: { exportUrl?: string; receipt?: string; leads?: { title: string; reply_angle: string }[] }) {
   const reportBase = (c.PUBLIC_URL || `http://127.0.0.1:${c.PORT}`).replace(/\/$/, '');
   return {
     get_saved_intel: tool({
@@ -146,6 +146,7 @@ function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortS
           try { target = await resolveDomain(api, competitor, signal); } catch { /* keep original for clear validation error */ }
           const result = await findSwitchingLeads(api, db, chat, target, signal);
           ctx.receipt = result.summary.split('\n').at(-1);
+          ctx.leads = result.leads;
           return result;
         } catch (error) {
           logError('agent_leads_failed', error);
@@ -288,7 +289,7 @@ export async function runAgent(c: Config, db: Store, api: Monid, model: Language
     .filter(message => message.role === 'user' && typeof message.content === 'string')
     .map(message => message.content as string);
   const forced = forcedToolFor(text, priorUsers);
-  const ctx: { exportUrl?: string; receipt?: string } = {};
+  const ctx: { exportUrl?: string; receipt?: string; leads?: { title: string; reply_angle: string }[] } = {};
   const toolsWithCtx = toolsFor(c, db, api, chat, signal, ctx);
   const messages: ModelMessage[] = [...history, { role: 'user', content: text }];
   const result = await generateText({
@@ -308,10 +309,14 @@ export async function runAgent(c: Config, db: Store, api: Monid, model: Language
     maxRetries: 0,
   });
   let answer = clean(result.text ?? '', 2400);
+  if (ctx.leads?.length && !/\breply angle/i.test(answer)) {
+    const angles = ctx.leads.map((lead, index) => `${index + 1}. ${lead.reply_angle}`).join('\n');
+    answer = answer ? `${answer}\n\nReply angles:\n${angles}` : `Reply angles:\n${angles}`;
+  }
   if (ctx.receipt) {
     const kept = answer.split('\n').filter(line => !/^\s*(?:•\s*)?Cost:\s*\$/i.test(line)).join('\n').trim();
     answer = kept ? `${kept}\n${ctx.receipt}` : ctx.receipt;
   }
   if (ctx.exportUrl && !answer.includes(ctx.exportUrl)) answer = answer ? `${answer}\n${ctx.exportUrl}` : ctx.exportUrl;
-  return clean(answer, 2600);
+  return clean(answer, 4000);
 }

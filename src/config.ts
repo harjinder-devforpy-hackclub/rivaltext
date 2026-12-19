@@ -31,12 +31,26 @@ const schema = z.object({
   ALLOW_MONITORS: flag,
 });
 
+const envNames = [
+  'MONID_API_KEY', 'KEIKI_API_KEY', 'KEIKI_SIGNING_SECRET', 'FIRECRAWL_WEBHOOK_SECRET', 'PUBLIC_URL',
+  'LLM_PROVIDER', 'LLM_MODEL', 'LLM_API_KEY', 'LLM_BASE_URL', 'NVIDIA_API_KEY', 'ANTHROPIC_API_KEY',
+  'OPENAI_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'DB_PATH', 'PORT', 'ALLOW_PAID_RUNS', 'ALLOW_MONITORS',
+] as const;
+
 export function localEnv() {
   let text: string;
   try { text = readFileSync('.env', 'utf8'); }
   catch { throw Error('Missing .env file.\nCopy .env.example to .env and fill MONID_API_KEY.'); }
-  try { return parseEnv(text); }
+  let env: Record<string, string | undefined>;
+  try { env = parseEnv(text); }
   catch { throw Error('Invalid .env file.\nUse one KEY=value per line, then run again.'); }
+  for (const name of envNames) {
+    const value = process.env[name];
+    if (value === undefined || value === '') continue;
+    if (name === 'PORT' && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535)) continue;
+    env[name] = value;
+  }
+  return env;
 }
 
 export function parseConfig(env: Record<string, string | undefined>) {

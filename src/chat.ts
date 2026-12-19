@@ -21,7 +21,7 @@ const run = createAgentLoop(c, db, api);
 const chat = 'local-terminal';
 const interactive = Boolean(input.isTTY);
 const rl = createInterface({ input, output, terminal: interactive });
-const send = async (message: string) => { output.write(`\nRivalText: ${clean(message, 1199)}\n`); };
+const send = async (message: string) => { output.write(`\nRivalText: ${clean(message, 6000)}\n`); };
 
 if (interactive) output.write('RivalText local chat. Type a message, or “exit” to leave.\n');
 if (c.missingModel) output.write(`AI setup: check ${c.missingModel} in .env.\n`);

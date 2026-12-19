@@ -13,7 +13,7 @@ export type ForcedTool =
 export type ForcedIntent = { tool: ForcedTool; lookup: boolean };
 
 const ownCapabilities = /^\s*(?:what can you do|what do you do|who are you|what are you|how are you|how does (?:this|rivaltext) work|how do you work|what is rivaltext)[\s!?.,]*$/i;
-const smallTalk = /^\s*(?:hi|hello|hey|yo|sup|thanks|thank you|thx|ty|lol|lmao|ok|okay|cool|nice|great|good (?:morning|afternoon|evening)|what(?:'s|s)? up|how(?:'s|s)? it going)[\s!?.,]*$/i;
+const smallTalk = /^\s*(?:hi|hiya|hello|hey|hey there|howdy|greetings|yo|sup|thanks|thank you|thx|ty|lol|lmao|ok|okay|cool|nice|great|good (?:morning|afternoon|evening)|what(?:'s|s)? up|how(?:'s|s)? going|how(?:'s|s)? it going)[\s!?.,]*$/i;
 
 function bareDomain(text: string) {
   const words = text.trim().split(/\s+/).filter(Boolean);
@@ -44,7 +44,8 @@ export function forcedToolFor(text: string, priorUsers: string[] = []): ForcedIn
   if (/\b(?:vs\.?|versus|compare|comparison|head[- ]to[- ]head)\b/i.test(value)) {
     return { tool: 'compare_competitors', lookup: false };
   }
-  if (/\b(?:battlecard|scout|competitor check|full check|competitor analysis|check (?:out )?|research|analy[sz]e|deep dive|teardown|scan)\b/i.test(value)) {
+  if (/\b(?:battlecard|scout|competitor check|full check|competitor analysis|check (?:out )?|research|analy[sz]e|deep dive|teardown|scan)\b/i.test(value)
+    && !/\b(?:saved|cached|previous|earlier|existing|what did i save)\b/i.test(value)) {
     return { tool: 'run_competitor_battlecard', lookup: false };
   }
 

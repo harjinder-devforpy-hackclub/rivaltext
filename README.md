@@ -160,6 +160,12 @@ Add these to `.env`:
 - `FIRECRAWL_WEBHOOK_SECRET` is optional. If set, configure Firecrawl to send it as `x-webhook-secret`; otherwise webhook requests get `401`.
 - `ALLOW_PAID_RUNS` and `ALLOW_MONITORS` default to `true` for the demo.
 
+Any key can also be overridden by a process env var, for example:
+
+```bash
+DB_PATH=/tmp/qa.sqlite ALLOW_PAID_RUNS=false bun run chat
+```
+
 Then run:
 
 ```bash
