@@ -14,6 +14,7 @@ export const endpoints = {
   reddit:['litescrape','/reddit/search','GET',0.0002],
   jobs:['crawl4ai','/linkedin/jobs','POST',0.0002],
   stack:['dataforseo','/domain/domain-technologies','POST',0.012],
+  search:['tinyfish','/free/search','GET',0],
 } as const;
 export type Service = keyof typeof endpoints;
 export type Input = Partial<Record<'body'|'queryParams'|'pathParams',Record<string,unknown>>>;

@@ -18,6 +18,7 @@ test('cold starts and migrates a fresh database', () => {
     expect(tables).toContain('snapshots');
     expect(tables).toContain('monitors');
     expect(tables).toContain('deliveries');
+    expect(tables).toContain('history');
     const columns = db.query<{ name: string }, []>('PRAGMA table_info(snapshots)').all().map(row => row.name);
     expect(columns).toContain('facts');
     db.close();

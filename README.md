@@ -1,8 +1,8 @@
 # RivalText
 
-RivalText is a competitive intelligence assistant that lives in iMessage.
+RivalText is a conversational competitive-intelligence agent that lives in iMessage.
 
-A founder sends one competitor domain. RivalText returns a short battlecard with pricing, SEO, ads, Reddit complaints, and hiring signals. It costs about **$0.03154** per battlecard. Follow-up questions are free.
+A founder can ask in plain language, send a competitor domain, or ask about current launches and alternatives. RivalText replies like a sharp analyst, runs a live 5-signal battlecard when asked, and searches the live web before answering current questions. A battlecard costs about **$0.03154**; live web search and saved follow-ups are free.
 
 Built for hackathon judges who want to see a real, working, low-cost product.
 
@@ -65,13 +65,14 @@ This is about 40,000x cheaper than a $1,250/month SaaS stack.
 
 ```text
 iMessage (Keiki)
-  -> RivalText router
-  -> SQLite memory
-  -> 5 Monid lookups in parallel
+  -> compliance fast paths (STOP / UNSUBSCRIBE / CANCEL / START)
+  -> tool-calling LLM agent (today's date + SQLite history + saved intel)
+  -> tools: get_saved_intel, run_competitor_battlecard, live_web_search, watch_domain, unwatch_domain, list_watches
+  -> 5 Monid battlecard lookups in parallel or free Monid live web search
   -> Firecrawl daily monitor webhook
 ```
 
-The router uses deterministic parsers. It does not let the LLM invent facts.
+Only compliance commands are deterministic. Everything else goes through the LLM agent, with tool calls capped at 4 steps per turn. Deterministic parsers turn provider JSON into plain facts so the model does not invent data.
 
 
 ## How RivalText uses Monid and other platforms
@@ -86,11 +87,13 @@ Monid is the provider gateway. RivalText uses it to call 5 paid data sources in 
 - Reddit via litescrape: returns real complaints
 - LinkedIn jobs via crawl4ai: returns hiring roles
 
+Live web search uses TinyFish `/free/search` through Monid at $0 per call. The agent must call it before answering current-events, launch, pricing, product, company, or "alternatives to X" questions.
+
 For each call, RivalText first inspects the Monid endpoint. This shows the method, required fields, and price. RivalText then sends the request and gets a run ID, output, HTTP status, and cost. It never sends credentials to the AI model.
 
 ### Keiki
 
-Keiki is the iMessage transport. RivalText receives a turn from Keiki, reads the message, runs the router, and streams the reply back to the user.
+Keiki is the iMessage transport. RivalText receives a turn from Keiki, passes it to the tool-calling agent, and streams the reply back to the user.
 
 ### Firecrawl monitors
 
@@ -98,18 +101,20 @@ For daily watches, RivalText creates a Firecrawl monitor for the pricing page. F
 
 ### SQLite
 
-SQLite stores user context, competitor snapshots, monitor rows, and delivery history. This makes follow-up questions free and prevents duplicate alerts.
+SQLite stores conversation history, user context, competitor snapshots, monitor rows, and delivery history. The agent reads recent turns and saved battlecards first for follow-ups, which keeps those answers free and prevents duplicate alerts.
 
 ### LLM
 
-The LLM only drafts follow-up answers from saved facts. It does not create facts and it does not call paid providers.
+The LLM is a tool-calling agent. Its system prompt includes today's UTC date and states that RivalText is powered by Monid (monid.ai) and Keiki. It answers small talk naturally with zero tool calls, uses saved SQLite evidence for follow-ups, and calls Monid tools for live research. It never receives API keys.
 
 ## Engineering highlights
 
 - Deterministic parsers turn provider JSON into plain facts
 - Ahrefs traffic is normalized from USD cents
 - Strict brand filtering removes unrelated companies
-- Local SQLite makes follow-ups free
+- Local SQLite conversation memory and saved intel make follow-ups free
+- Live date injection and live web search keep current answers fresh
+- Natural-language requests resolve company names to domains through tools
 - No X/Twitter scraping
 - Monitors are released on request
 - Missing API keys produce friendly error messages
@@ -171,7 +176,7 @@ bun run smoke
 bun run audit:live
 ```
 
-Current result: typecheck passes, 40 tests pass, smoke passes, and the live schema audit passes 12 checks.
+Current result: typecheck passes, 42 tests pass, smoke passes, and the live schema audit passes 13 checks.
 
 ## Safety and data
 

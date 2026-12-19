@@ -44,6 +44,11 @@ export class Store {
           monitor TEXT NOT NULL REFERENCES monitors(id), check_id TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY(monitor,check_id)
         );
+        CREATE TABLE IF NOT EXISTS history(
+          id INTEGER PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat), role TEXT NOT NULL,
+          content TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS history_chat ON history(chat,id DESC);
       `);
       const columns = db.query<{ name: string }, []>('PRAGMA table_info(snapshots)').all();
       if (!columns.some(column => column.name === 'facts')) db.run('ALTER TABLE snapshots ADD COLUMN facts TEXT');
@@ -85,6 +90,26 @@ export class Store {
 
   profile(chat: string) {
     return this.db.query<{focus: string | null}, [string]>('SELECT focus FROM users WHERE chat=?').get(chat)?.focus;
+  }
+
+  addMessage(chat: string, role: 'user' | 'assistant', content: string) {
+    this.db.transaction(() => {
+      this.db.run('INSERT INTO history(chat,role,content) VALUES(?,?,?)', [chat, role, content.slice(0, 4000)]);
+      this.db.run('DELETE FROM history WHERE chat=? AND id NOT IN (SELECT id FROM history WHERE chat=? ORDER BY id DESC LIMIT 30)', [chat, chat]);
+    }).immediate();
+  }
+
+  history(chat: string, limit = 10) {
+    const rows = this.db.query<{ role: 'user' | 'assistant'; content: string }, [string, number]>(
+      'SELECT role,content FROM history WHERE chat=? ORDER BY id DESC LIMIT ?'
+    ).all(chat, limit);
+    return rows.reverse();
+  }
+
+  snapshots(chat: string, limit = 5) {
+    return this.db.query<Snapshot, [string, number]>(
+      'SELECT domain,card,cost_micro_usd,created,facts FROM snapshots WHERE chat=? ORDER BY id DESC LIMIT ?'
+    ).all(chat, limit);
   }
 
   save(chat: string, domain: string, card: string, cost: number | null, receipts: unknown, facts: unknown = null) {
