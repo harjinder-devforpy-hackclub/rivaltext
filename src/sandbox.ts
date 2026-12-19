@@ -95,8 +95,8 @@ async function handleTurn(turn: Turn, run: ReturnType<typeof createAgentLoop>) {
     if (!response.ok) console.error(`[keiki] complete failed (${response.status})`);
   };
   try {
-    if (turn.silent || turn.heldBack || turn.quietLoop || !text) {
-      console.log(`[keiki] no reply for silent/held/empty turn (silent=${Boolean(turn.silent)} heldBack=${Boolean(turn.heldBack)} quietLoop=${Boolean(turn.quietLoop)})`);
+    if (turn.silent || turn.quietLoop || !text) {
+      console.log(`[keiki] no reply for silent/empty turn (silent=${Boolean(turn.silent)} quietLoop=${Boolean(turn.quietLoop)})`);
       await complete('completed');
       return;
     }

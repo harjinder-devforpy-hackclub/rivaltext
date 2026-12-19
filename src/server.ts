@@ -235,7 +235,7 @@ export function createApp(c: Config) {
         if (Number.isFinite(time)) db.opt(event.conversationId, event.optedOut, time);
       },
       async onTurn({ turn, client, abortSignal }: KeikiTurnContext) {
-        if (turn.silent || turn.heldBack || turn.quietLoop || abortSignal.aborted) return;
+        if (turn.silent || turn.quietLoop || abortSignal.aborted) return;
         const text = turn.messages
           .filter(m => !m.silent && !m.screening?.flagged)
           .map(m => (m.text ?? (m as { content?: string }).content ?? '').trim())
