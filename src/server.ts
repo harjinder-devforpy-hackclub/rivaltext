@@ -11,6 +11,7 @@ import type { LanguageModel } from 'ai';
 import { log, logError } from './utils/logger';
 import { userMessage } from './utils/errors';
 import { firecrawl } from './webhooks/firecrawl';
+import { reportResponse, csvResponse, compareResponse } from './report-page';
 
 const labels: Record<string, string> = { pricing: 'Pricing', seo: 'Search', ads: 'Meta ads', reddit: 'Reddit', jobs: 'Hiring' };
 
@@ -26,7 +27,7 @@ export function watchIntent(text: string) {
   if (/^(?:please\s+|can you\s+|could you\s+)?(?:watch|monitor|track|alert me|notify me)\b/i.test(text)) return 'watch';
 }
 
-export function routes(turn: (req: Request) => Promise<Response>, hook: (req: Request) => Promise<Response>) {
+export function routes(turn: (req: Request) => Promise<Response>, hook: (req: Request) => Promise<Response>, db?: Store) {
   const app = new Hono();
   app.onError((error, c) => {
     const status = error instanceof HTTPException ? error.status : 500;
@@ -36,6 +37,12 @@ export function routes(turn: (req: Request) => Promise<Response>, hook: (req: Re
     return c.json({ error: message }, status as 400);
   });
   app.get('/health', c => c.json({ ok: true }));
+  app.get('/report/:file', c => {
+    const file = c.req.param('file');
+    if (file.toLowerCase().endsWith('.csv')) return csvResponse(db, file.slice(0, -4));
+    return reportResponse(db, file);
+  });
+  app.get('/compare/:a/:b', c => compareResponse(db, c.req.param('a'), c.req.param('b')));
   app.post('/keiki/turn', c => turn(c.req.raw));
   app.post('/webhooks/firecrawl', bodyLimit({ maxSize: 65536 }), c => hook(c.req.raw));
   return app;
@@ -118,7 +125,7 @@ export function createApp(c: Config) {
   let app;
   if (!c.KEIKI_SIGNING_SECRET) {
     console.warn('Keiki turns disabled: KEIKI_SIGNING_SECRET is empty.');
-    app = routes(async () => new Response(JSON.stringify({ error: 'Keiki webhook is not configured.' }), { status: 503, headers: { 'Content-Type': 'application/json' } }), hook);
+    app = routes(async () => new Response(JSON.stringify({ error: 'Keiki webhook is not configured.' }), { status: 503, headers: { 'Content-Type': 'application/json' } }), hook, db);
   } else {
     const handler = createKeikiHandler({
       signingSecret: c.KEIKI_SIGNING_SECRET,
@@ -154,7 +161,7 @@ export function createApp(c: Config) {
         }
       },
     });
-    app = routes(handler, hook);
+    app = routes(handler, hook, db);
   }
   return { app, close: () => db.close() };
 }

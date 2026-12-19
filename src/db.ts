@@ -49,6 +49,17 @@ export class Store {
           content TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP
         );
         CREATE INDEX IF NOT EXISTS history_chat ON history(chat,id DESC);
+        CREATE TABLE IF NOT EXISTS artifacts(
+          id INTEGER PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat), domain TEXT NOT NULL,
+          kind TEXT NOT NULL, payload TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS artifact_domain ON artifacts(domain,kind,id DESC);
+        CREATE TABLE IF NOT EXISTS changes(
+          id INTEGER PRIMARY KEY, domain TEXT NOT NULL, monitor_id TEXT, check_id TEXT,
+          reason TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(monitor_id,check_id)
+        );
+        CREATE INDEX IF NOT EXISTS changes_domain ON changes(domain,id DESC);
       `);
       const columns = db.query<{ name: string }, []>('PRAGMA table_info(snapshots)').all();
       if (!columns.some(column => column.name === 'facts')) db.run('ALTER TABLE snapshots ADD COLUMN facts TEXT');
@@ -122,6 +133,40 @@ export class Store {
       `SELECT domain,card,cost_micro_usd,created,facts FROM snapshots
        WHERE chat=? AND (? IS NULL OR domain=?) ORDER BY id DESC LIMIT 1`
     ).get(chat, domain ?? null, domain ?? null);
+  }
+
+  latestAny(domain: string) {
+    return this.db.query<Snapshot, [string]>(
+      'SELECT domain,card,cost_micro_usd,created,facts FROM snapshots WHERE domain=? ORDER BY id DESC LIMIT 1'
+    ).get(domain);
+  }
+
+  saveArtifact(chat: string, domain: string, kind: string, payload: unknown) {
+    this.db.run('INSERT INTO artifacts(chat,domain,kind,payload) VALUES(?,?,?,?)', [chat, domain, kind, JSON.stringify(payload)]);
+  }
+
+  latestArtifact(domain: string, kind: string) {
+    return this.db.query<{ payload: string; created: string }, [string, string]>(
+      'SELECT payload,created FROM artifacts WHERE domain=? AND kind=? ORDER BY id DESC LIMIT 1'
+    ).get(domain, kind);
+  }
+
+  recordChange(domain: string, monitorId: string, checkId: string, reason: string) {
+    this.db.run('INSERT OR IGNORE INTO changes(domain,monitor_id,check_id,reason) VALUES(?,?,?,?)', [domain, monitorId, checkId, reason]);
+  }
+
+  changes(domain: string, limit = 10) {
+    return this.db.query<{ domain: string; reason: string; created: string }, [string, number]>(
+      'SELECT domain,reason,created FROM changes WHERE domain=? ORDER BY id DESC LIMIT ?'
+    ).all(domain, limit);
+  }
+
+  recentChanges(chat: string, limit = 5) {
+    return this.db.query<{ domain: string; reason: string; created: string }, [string, number]>(
+      `SELECT c.domain,c.reason,c.created FROM changes c
+       WHERE c.domain IN (SELECT domain FROM monitors WHERE chat=?)
+       ORDER BY c.id DESC LIMIT ?`
+    ).all(chat, limit);
   }
 
   watch(chat: string, id: string, domain: string, goal: string) {

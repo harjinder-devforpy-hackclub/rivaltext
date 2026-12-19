@@ -49,7 +49,9 @@ export function firecrawl(api: Monid, db: Store, key: string, secret = '') {
       if (!found || found.status !== 'completed' || found.summary.changed === 0) return quiet();
       const verified = unwrap(await api.run('detail', { pathParams: { monitorId, checkId } }));
       const reason = verifiedReason(verified, monitorId, checkId, watch.domain);
-      if (!reason || !db.claim(monitorId, checkId)) return quiet();
+      if (!reason) return quiet();
+      db.recordChange(watch.domain, monitorId, checkId, reason);
+      if (!db.claim(monitorId, checkId)) return quiet();
       claimed = true;
       const target = watch.chat.startsWith('mcp:') ? watch.chat.slice(4) : watch.chat;
       await push(key, target, `RIVAL ALERT · ${watch.domain}\n${reason}`, `alert-${monitorId}-${checkId}`);

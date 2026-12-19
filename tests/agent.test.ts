@@ -197,3 +197,53 @@ test('watch-it follow-up creates a domain watch through the tool', async () => {
     expect(db.list('chat').some(w => w.domain === 'stripe.com')).toBe(true);
   } finally { db.close(); }
 });
+
+test('export_report returns a shareable War-Room URL and local mode falls back to 127.0.0.1', async () => {
+  const db = new Store(':memory:');
+  try {
+    db.begin('chat', 'setup');
+    db.save('chat', 'stripe.com', 'STRIPE.COM — quick read', 31540, [], { pricing: 'Pro $29/mo' });
+    const api = fakeApi();
+    const model = scriptedModel([
+      { tool: 'export_report', input: { domain: 'stripe.com' } },
+      { text: 'Report ready.' },
+    ]);
+    const loop = createAgentLoop(cfg(), db, api as unknown as Monid, { model });
+    const answer = await loop('chat', 'e1', 'export', AbortSignal.timeout(1000));
+    expect(api.calls).toEqual([]);
+    expect(answer).toContain('https://example.com/report/stripe.com');
+
+    const localModel = scriptedModel([
+      { tool: 'export_report', input: { domain: 'stripe.com' } },
+      { text: 'Report ready.' },
+    ]);
+    const localLoop = createAgentLoop(cfg({ PUBLIC_URL: '' }), db, api as unknown as Monid, { model: localModel });
+    const localAnswer = await localLoop('chat', 'e2', 'send report', AbortSignal.timeout(1000));
+    expect(localAnswer).toContain('http://127.0.0.1:3000/report/stripe.com');
+  } finally { db.close(); }
+});
+
+test('run_digest summarizes watches and recent diffs from SQLite at $0', async () => {
+  const db = new Store(':memory:');
+  try {
+    db.begin('chat', 'setup');
+    db.watch('chat', crypto.randomUUID(), 'stripe.com', 'price');
+    db.save('chat', 'stripe.com', 'STRIPE.COM — quick read', 31540, [], { pricing: 'Pro $29/mo' });
+    db.recordChange('stripe.com', crypto.randomUUID(), crypto.randomUUID(), 'Pro price changed to $39/mo');
+    const api = fakeApi();
+    let sawDigest = '';
+    const model = scriptedModel([
+      { tool: 'run_digest', input: {} },
+      { text: 'Here is your brief.' },
+    ], (prompt, index) => { if (index === 1) sawDigest = prompt; });
+    const loop = createAgentLoop(cfg(), db, api as unknown as Monid, { model });
+    const answer = await loop('chat', 'd1', 'brief', AbortSignal.timeout(1000));
+    expect(api.calls).toEqual([]);
+    expect(answer).toContain('brief');
+    expect(sawDigest).toContain('WATCH DIGEST');
+    expect(sawDigest).toContain('stripe.com');
+    expect(sawDigest).toContain('Pro $29/mo');
+    expect(sawDigest).toContain('Pro price changed to $39/mo');
+    expect(sawDigest).toContain('Cost: $0.00 (cached)');
+  } finally { db.close(); }
+});

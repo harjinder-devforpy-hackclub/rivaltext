@@ -2,6 +2,7 @@ import { Monid, unwrap, type Receipt, type Input } from '../monid';
 import { brand, normalize } from '../utils/domain';
 import type { Store } from '../db';
 import { buildFacts, cardFor, type Signal } from './report';
+import { withReceipt } from './receipt';
 
 const names: Signal[] = ['pricing', 'seo', 'ads', 'reddit', 'jobs'];
 
@@ -51,6 +52,7 @@ export async function scout(api: Monid, db: Store, chat: string, raw: string, ca
   const cost = uncertain || receipts.some(receipt => receipt.cost === null)
     ? null
     : receipts.reduce((total, receipt) => total + (receipt.cost ?? 0), 0);
-  db.save(chat, domain, card, cost, receipts, facts);
-  return card;
+  const finalCard = withReceipt(card, cost, cost === 0 ? 'free' : 'live');
+  db.save(chat, domain, finalCard, cost, receipts, facts);
+  return finalCard;
 }

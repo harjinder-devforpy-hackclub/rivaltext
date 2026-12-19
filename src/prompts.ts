@@ -44,7 +44,6 @@ export function clip(text:string,limit:number){
 }
 function sanitize(text:string){
   return redact(text)
-    .replace(/https?:\/\/\S+/gi,'')
     .replace(/^#{1,6}\s+/gm,'')
     .replace(/^>\s?/gm,'')
     .replace(/[{}\[\]`*|]/g,'')
@@ -82,19 +81,25 @@ export function replyParts(text:string){
   const safe=sanitize(text);
   const lines=safe.split(/\n+/).map(line=>line.trim()).filter(Boolean);
   if(!lines.length)return [];
-  let parts:string[];
-  const bullets=lines.filter(line=>line.startsWith('• ')||line.startsWith('- '));
-  if(bullets.length>=2){
-    const header=lines.find(line=>!line.startsWith('• ')&&!line.startsWith('- ')&&!/^(?:try|reply|next)\b/i.test(line));
-    if(header)bullets[0]=`${header}\n${bullets[0]}`;
-    parts=bullets;
-  }else{
-    const numbered=lines.filter(line=>/^\d+[.)]\s/.test(line));
-    if(numbered.length>=2){
-      const intro=lines.find(line=>!/^\d+[.)]\s/.test(line));
-      if(intro)numbered[0]=`${intro}\n${numbered[0]}`;
-      parts=numbered;
-    }else parts=[safe];
+  const isBullet=(line:string)=>line.startsWith('• ')||line.startsWith('- ');
+  const isNumbered=(line:string)=>/^\d+[.)]\s/.test(line);
+  const listLike=(lines.filter(isBullet).length>=2||lines.filter(isNumbered).length>=2);
+  if(!listLike)return splitLong(clean(safe,20000),1199).filter(Boolean);
+  const parts:string[]=[];
+  let header='';
+  let current='';
+  for(const line of lines){
+    if(isBullet(line)||isNumbered(line)){
+      if(current)parts.push(current);
+      current=header?`${header}\n${line}`:line;
+      header='';
+    }else if(current){
+      current=`${current}\n${line}`;
+    }else{
+      header=header?`${header}\n${line}`:line;
+    }
   }
+  if(current)parts.push(current);
+  else if(header)parts.push(header);
   return parts.flatMap(part=>splitLong(clean(part,20000),1199)).filter(Boolean);
 }

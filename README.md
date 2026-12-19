@@ -1,79 +1,78 @@
 # RivalText
 
-RivalText is a conversational competitive-intelligence agent that lives in iMessage.
+**We kill ~$778/mo in competitive-intel SaaS.**
 
-A founder can ask in plain language, send a competitor domain, or ask about current launches and alternatives. RivalText replies like a sharp analyst, runs a live 5-signal battlecard when asked, and searches the live web before answering current questions. A battlecard costs about **$0.03154**; live web search and saved follow-ups are free.
+RivalText is a conversational competitive-intelligence and revenue agent that lives in iMessage. A founder can text in plain language, ask about launches or alternatives, compare two competitors, find buyers ready to switch, and get a shareable War-Room battlecard — all from one thread.
 
-Built for hackathon judges who want to see a real, working, low-cost product.
+Built for the Keiki x Monid "We Kill Hackathon". Powered by **Monid** (`monid.ai`, the pay-per-call AI tool and data API marketplace — not "Money ID") and **Keiki** (the programmatic iMessage API).
 
-## The problem
+## Features
 
-Competitive research is slow and expensive.
-
-- SaaS tools cost hundreds or thousands of dollars per month
-- Manual research takes hours
-- Chatbots often hallucinate facts
-- Most tools do not answer follow-up questions for free
-
-## The solution
-
-RivalText gives a founder a battlecard in seconds.
-
-It uses 5 paid Monid lookups in parallel, stores the result in local SQLite, and answers follow-ups from that saved data. That makes follow-ups free.
-
-It also watches a pricing page daily and alerts the user only when something changes.
+- **Natural iMessage Agent** — real tool-calling LLM loop with SQLite conversation memory and today's UTC date. Only `STOP`, `UNSUBSCRIBE`, `CANCEL`, and `START` are deterministic. No robotic menus.
+- **5-Signal Battlecard** — pricing, SEO/traffic, Meta ads, Reddit complaints, and hiring signals in parallel (~$0.03154).
+- **Buyer-Poach Radar** — `find_switching_leads` searches Reddit through Monid's free live search ($0), ranks the top threads, extracts the exact pain point, and gives a non-spammy reply angle.
+- **Instant Attack Pack** — `generate_attack_pack` turns saved/live battlecard signals plus real customer complaints into 3 verified weaknesses, 2 ad hooks, and a "Switch from [Competitor]" landing-page hero + 3 bullets.
+- **Head-to-Head `vs` Mode** — `compare_competitors` fetches both competitors in parallel, reuses fresh SQLite snapshots at $0, and returns a winner-by-signal teardown, 3 ways to beat both, and a combined cost receipt.
+- **Live Web Search Grounding** — `live_web_search` calls Monid's free live web search before any current-events, launch, pricing, product, or "alternatives to X" answer. The agent never answers those from stale weights and never guesses what an unfamiliar product name means.
+- **Live Cost Receipt** — every battlecard, comparison, lead radar, and attack pack ends with real Monid spend from SQLite:
+  `Cost: $0.0315 via Monid · Killed ~$778/mo stack (Klue + Ahrefs + Brand24 + AdSpy) · Follow-ups: $0.00`
+  Cached runs show `$0.00 (cached)`; free runs show `$0.00 (Monid Free Social / SQLite cache)`.
+- **Firecrawl Alerts + Digest** — daily pricing-page monitors, meaningful-change alerts, and a `brief` / `digest` command that summarizes all watches and recent diffs for $0.
+- **Web War-Room** — shareable `GET /report/:domain` page, `GET /report/:domain.csv` download, and side-by-side `GET /compare/:a/:b` scorecard. Strictly HTML-escaped and read-only.
+- **Export from iMessage** — text "export" or "send report" (or call `export_report`) to get `${PUBLIC_URL}/report/:domain` (local fallback `http://127.0.0.1:PORT/report/:domain`).
 
 ## What a judge can try
 
-1. Open the demo conversation.
-2. Send: `I run a Shopify email app. Scout klaviyo.com.`
-3. Read the battlecard.
-4. Send: `3 angles`
-5. Send: `how much does it cost?`
-6. Send: `Watch klaviyo.com/pricing daily and only text me if prices or free-tier limits change.`
-7. Send: `watchlist`
-
-Each step shows a different part of the product.
-
-## What the battlecard includes
-
-- Pricing and free-tier limits
-- SEO traffic and keyword data
-- Active Meta ads
-- Real Reddit complaints
-- Hiring roles
-- A short summary
-
-The output is plain text. No links. No markdown tables. No invented facts.
+1. `hi` — natural reply, 0 Monid calls.
+2. `did OpenAI launch a new model?` — calls `live_web_search` and answers from fresh results.
+3. `check out Stripe` — resolves `stripe.com`, runs the 5-signal battlecard, appends the cost receipt.
+4. `any alternative to monid?` — searches live and knows Monid is `monid.ai`.
+5. `find switching leads for klaviyo.com` — Buyer-Poach Radar with ranked Reddit threads and reply angles ($0).
+6. `make me an attack pack for stripe.com` — weaknesses, ad hooks, landing hero.
+7. `linear.app vs jira.com` — head-to-head teardown with combined receipt.
+8. `watch klaviyo.com/pricing daily` then `brief` — monitor + free watch digest.
+9. `export` — returns the War-Room link. Open `/report/stripe.com` and `/compare/linear.app/jira.com`.
+10. `STOP` / `START` — deterministic compliance fast paths.
 
 ## Cost
 
-| Signal | Cost |
+| Action | Cost |
 |---|---:|
 | Firecrawl scrape | $0.001 |
 | Ahrefs metrics | $0.02838 |
 | Meta ads | $0.00188 |
 | Reddit search | $0.00015 |
 | LinkedIn jobs | $0.00013 |
-| **Total battlecard** | **~$0.03154** |
-| Follow-up question | $0.00 |
+| **5-signal battlecard** | **~$0.03154** |
+| Live web search / Buyer-Poach Radar | $0.00 |
+| Saved follow-up, cached compare, watch digest | $0.00 |
 | Daily monitor setup | $0.00 |
 
-This is about 40,000x cheaper than a $1,250/month SaaS stack.
+A battlecard costs about **$0.0315** and replaces a stack of Klue + Ahrefs + Brand24 + AdSpy estimated at **~$778/mo**.
 
 ## Architecture
 
 ```text
 iMessage (Keiki)
   -> compliance fast paths (STOP / UNSUBSCRIBE / CANCEL / START)
-  -> tool-calling LLM agent (today's date + SQLite history + saved intel)
-  -> tools: get_saved_intel, run_competitor_battlecard, live_web_search, watch_domain, unwatch_domain, list_watches
-  -> 5 Monid battlecard lookups in parallel or free Monid live web search
+  -> tool-calling LLM agent (today's UTC date + SQLite history + saved intel)
+     tools:
+       get_saved_intel(domain_or_query)
+       run_competitor_battlecard(domain)
+       compare_competitors(domainA, domainB)
+       find_switching_leads(competitor)
+       generate_attack_pack(domain)
+       live_web_search(query)
+       watch_domain(domain) / unwatch_domain(domain) / list_watches()
+       run_digest()
+       export_report(domain, compareDomain?)
+  -> 5 Monid lookups in parallel / free Monid live search
+  -> SQLite snapshots, conversation history, artifacts, watch changes
   -> Firecrawl daily monitor webhook
+  -> GET /report/:domain · /report/:domain.csv · /compare/:a/:b
 ```
 
-Only compliance commands are deterministic. Everything else goes through the LLM agent, with tool calls capped at 4 steps per turn. Deterministic parsers turn provider JSON into plain facts so the model does not invent data.
-
+Only compliance commands are deterministic. Everything else goes through the LLM agent, capped at 4 steps/turn. Deterministic parsers turn provider JSON into plain facts so the model does not invent data.
 
 ## How RivalText uses Monid and other platforms
 
@@ -87,37 +86,44 @@ Monid is the provider gateway. RivalText uses it to call 5 paid data sources in 
 - Reddit via litescrape: returns real complaints
 - LinkedIn jobs via crawl4ai: returns hiring roles
 
-Live web search uses TinyFish `/free/search` through Monid at $0 per call. The agent must call it before answering current-events, launch, pricing, product, company, or "alternatives to X" questions.
-
-For each call, RivalText first inspects the Monid endpoint. This shows the method, required fields, and price. RivalText then sends the request and gets a run ID, output, HTTP status, and cost. It never sends credentials to the AI model.
+Live web search uses TinyFish `/free/search` through Monid at $0 per call. Buyer-Poach Radar and live complaint checks use this same free endpoint. For each call, RivalText first inspects the Monid endpoint, then sends the request and gets a run ID, output, HTTP status, and exact cost. It never sends credentials to the AI model.
 
 ### Keiki
 
-Keiki is the iMessage transport. RivalText receives a turn from Keiki, passes it to the tool-calling agent, and streams the reply back to the user.
+Keiki is the iMessage transport. RivalText receives a turn from Keiki, passes it to the tool-calling agent, and streams the reply back in natural bubbles.
 
 ### Firecrawl monitors
 
-For daily watches, RivalText creates a Firecrawl monitor for the pricing page. Firecrawl runs checks and sends a webhook when a check finishes. RivalText stores the result, compares it with the previous snapshot, and alerts the user only when the change is meaningful.
+For daily watches, RivalText creates a Firecrawl monitor for the pricing page. Firecrawl runs checks and sends a webhook when a check finishes. RivalText verifies the change, records the diff in SQLite, and alerts the user only when the change is meaningful. The diff history appears on `/report/:domain`.
 
 ### SQLite
 
-SQLite stores conversation history, user context, competitor snapshots, monitor rows, and delivery history. The agent reads recent turns and saved battlecards first for follow-ups, which keeps those answers free and prevents duplicate alerts.
+SQLite stores conversation history, user context, competitor snapshots with exact micro-USD cost, Buyer-Poach and Attack Pack artifacts, monitor rows, pricing-change history, and delivery history. The agent reads recent turns and saved battlecards first for follow-ups, which keeps those answers free and prevents duplicate alerts.
 
 ### LLM
 
-The LLM is a tool-calling agent. Its system prompt includes today's UTC date and states that RivalText is powered by Monid (monid.ai) and Keiki. It answers small talk naturally with zero tool calls, uses saved SQLite evidence for follow-ups, and calls Monid tools for live research. It never receives API keys.
+The LLM is a tool-calling agent (AI SDK `generateText` + `stepCountIs(4)`). Its system prompt injects `Today's date is YYYY-MM-DD (UTC)` on every turn and grounds the agent on Monid (`monid.ai`) and Keiki. It answers small talk naturally with zero tool calls, uses saved SQLite evidence for follow-ups, calls live tools for current facts, and preserves the exact cost receipt. It never receives API keys.
+
+## Web War-Room
+
+- `GET /report/:domain` — dark/light editorial HTML from SQLite: 5 live signals, Buyer-Poach leads, Attack Pack, exact Monid cost receipt, timestamp, pricing-watch diff history, CSV download button.
+- `GET /report/:domain.csv` — safe CSV export with signal facts, receipt, watch changes, leads, and attack-pack headline.
+- `GET /compare/:a/:b` — side-by-side scorecard with teardown and combined cost receipt.
+- Invalid or unchecked domains get a friendly `404` HTML page.
+- All untrusted HTML is fully escaped (`&`, `<`, `>`, `"`, `'`); unsafe links are blocked.
 
 ## Engineering highlights
 
 - Deterministic parsers turn provider JSON into plain facts
 - Ahrefs traffic is normalized from USD cents
 - Strict brand filtering removes unrelated companies
-- Local SQLite conversation memory and saved intel make follow-ups free
-- Live date injection and live web search keep current answers fresh
+- Local SQLite conversation memory, artifacts, and saved intel make follow-ups free
+- Live date injection and free live web search keep current answers fresh
 - Natural-language requests resolve company names to domains through tools
-- No X/Twitter scraping
-- Monitors are released on request
-- Missing API keys produce friendly error messages
+- Buyer-Poach Radar and Attack Pack run from real live search + saved evidence
+- Monitors record meaningful diffs and are released on request
+- Secret redaction, opt-out handling, webhook idempotency/retry, WAL SQLite, and graceful shutdown stay intact
+- Missing API keys and bad domains produce friendly errors
 - Cold start works on a fresh database path
 
 ## Tech stack
@@ -128,7 +134,7 @@ The LLM is a tool-calling agent. Its system prompt includes today's UTC date and
 - Monid provider gateway
 - SQLite via `bun:sqlite`
 - Firecrawl monitors
-- AI SDK for follow-up drafting
+- AI SDK tool-calling agent
 
 ## Run it locally
 
@@ -145,7 +151,7 @@ Add these to `.env`:
 - `KEIKI_API_KEY` for polling mode (`bun run start`)
 - `KEIKI_SIGNING_SECRET` for webhook mode (`bun run serve`)
 - `NVIDIA_API_KEY` or `LLM_API_KEY`
-- `PUBLIC_URL` for daily monitors and alerts
+- `PUBLIC_URL` for daily monitors, alerts, and shareable report links
 - `FIRECRAWL_WEBHOOK_SECRET` is optional. If set, configure Firecrawl to send it as `x-webhook-secret`; otherwise webhook requests get `401`.
 - `ALLOW_PAID_RUNS` and `ALLOW_MONITORS` default to `true` for the demo.
 
@@ -155,7 +161,7 @@ Then run:
 bun run start
 ```
 
-For webhook mode:
+For webhook mode and the War-Room pages:
 
 ```bash
 bun run serve
@@ -176,7 +182,7 @@ bun run smoke
 bun run audit:live
 ```
 
-Current result: typecheck passes, 42 tests pass, smoke passes, and the live schema audit passes 13 checks.
+Current result: typecheck passes, 49 tests pass, smoke passes, and the live schema audit passes 13 checks.
 
 ## Safety and data
 
@@ -185,13 +191,16 @@ Current result: typecheck passes, 42 tests pass, smoke passes, and the live sche
 - No secrets are committed
 - Tests do not make paid Monid calls
 - No Keiki messages are sent during QA
+- Report pages are read-only and HTML-escaped
+- Opt-out, webhook retry/idempotency, and secret redaction are preserved
 
 ## Why it can win
 
 - Real product, not a demo
-- Clear cost advantage
-- Fast answers
-- Free follow-ups
-- Deterministic facts
-- Working monitor workflow
+- Clear cost advantage: kill ~$778/mo in SaaS for pennies per battlecard
+- Natural iMessage agent, not a command bot
+- Concrete revenue tools: Buyer-Poach Radar and Attack Pack
+- Live receipts prove real Monid spend and savings
+- Shareable War-Room pages and CSV for teams
+- Working monitor workflow with verified diffs
 - Clean setup for judges
