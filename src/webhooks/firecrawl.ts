@@ -112,8 +112,14 @@ export function startWatchPoller(api: Monid, db: Store, key: string, everyMs = 1
             if (found.status !== 'completed' || found.summary.changed === 0 || handled.has(id) || db.seen(watch.id, found.id)) continue;
             const current = db.active(watch.id);
             if (!current) break;
-            const outcome = await deliver(current, found.id);
-            if (outcome !== 'busy') handled.add(id);
+            try {
+              const outcome = await deliver(current, found.id);
+              if (outcome !== 'busy') handled.add(id);
+            } catch (error) {
+              // One failed attempt per check: no retry every tick.
+              handled.add(id);
+              logError('watch_alert_failed', error);
+            }
           }
         } catch (error) {
           logError('watch_poll_failed', error);
