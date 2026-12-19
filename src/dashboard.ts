@@ -35,8 +35,8 @@ function oneLineSummary(snapshot: Snapshot) {
   const stored = snapshotSummary(snapshot);
   if (stored) return stored;
   const lines = snapshot.card.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const intro = lines.find(line => /^What they do:/i.test(line));
-  if (intro) return intro.replace(/^What they do:\s*/i, '');
+  const intro = lines.find(line => /^What it is:/i.test(line));
+  if (intro) return intro.replace(/^What it is:\s*/i, '');
   return lines.find(line => line.startsWith('• ')) ?? 'No summary saved yet.';
 }
 

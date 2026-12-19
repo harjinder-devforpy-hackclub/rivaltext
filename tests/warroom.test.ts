@@ -44,7 +44,7 @@ test('battlecard appends the real dynamic cost receipt and keeps it when split f
     const { api } = makeApi({ cost: 6308 });
     const card = await scout(api, db, 'chat', 'stripe.com', AbortSignal.timeout(3000));
     expect(card).toContain('STRIPE.COM — quick read');
-    expect(card).toContain('What they do:');
+    expect(card).toContain('What it is:');
     expect(card).toContain('Cost: $0.0378 via Monid');
     expect(card).toContain('Killed ~$778/mo stack (Klue + Ahrefs + Brand24 + AdSpy)');
     expect(card).toContain('Follow-ups: $0.00');

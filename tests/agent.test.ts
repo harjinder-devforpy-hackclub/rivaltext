@@ -79,7 +79,7 @@ test('casual greeting uses the LLM with zero Monid calls', async () => {
   const db = new Store(':memory:');
   try {
     const api = fakeApi();
-    const model = scriptedModel([{ text: "Hey — what's up?" }]);
+    const model = scriptedModel([{ tool: 'respond_directly', input: {} }, { text: "Hey — what's up?" }]);
     const loop = createAgentLoop(cfg(), db, api as unknown as Monid, { model });
     const answer = await loop('chat', 't1', 'hi', AbortSignal.timeout(1000));
     expect(answer).toBe("Hey — what's up?");
@@ -112,7 +112,7 @@ test('current-events question calls live_web_search and grounds the answer', asy
   } finally { db.close(); }
 });
 
-test('unfamiliar product question searches live and knows Monid is monid.ai', async () => {
+test('open-ended product question uses native live search and answers from tool output', async () => {
   const db = new Store(':memory:');
   try {
     const api = fakeApi();
@@ -125,9 +125,8 @@ test('unfamiliar product question searches live and knows Monid is monid.ai', as
     const answer = await loop('chat', 't3', 'any alternative of monid?', AbortSignal.timeout(1000));
     expect(api.calls).toEqual(['search']);
     expect(answer).toContain('monid.ai');
-    expect(answer).not.toContain('Money ID');
-    expect(sawSystem).toContain('monid.ai');
-    expect(sawSystem).toContain('Money ID');
+    expect(sawSystem).toMatch(/Today's date is \d{4}-\d{2}-\d{2} \(UTC\)/);
+    expect(sawSystem).not.toContain('money id');
   } finally { db.close(); }
 });
 
@@ -171,10 +170,10 @@ test('multi-turn replies include recent SQLite conversation history', async () =
   const db = new Store(':memory:');
   try {
     const api = fakeApi();
-    const first = createAgentLoop(cfg(), db, api as unknown as Monid, { model: scriptedModel([{ text: 'first-reply-marker' }]) });
+    const first = createAgentLoop(cfg(), db, api as unknown as Monid, { model: scriptedModel([{ tool: 'respond_directly', input: {} }, { text: 'first-reply-marker' }]) });
     await first('chat', 'h1', 'first-turn-marker', AbortSignal.timeout(1000));
     let sawHistory = '';
-    const second = createAgentLoop(cfg(), db, api as unknown as Monid, { model: scriptedModel([{ text: 'second reply' }], prompt => { sawHistory = prompt; }) });
+    const second = createAgentLoop(cfg(), db, api as unknown as Monid, { model: scriptedModel([{ tool: 'respond_directly', input: {} }, { text: 'second reply' }], prompt => { sawHistory = prompt; }) });
     await second('chat', 'h2', 'what can you do?', AbortSignal.timeout(1000));
     expect(api.calls).toEqual([]);
     expect(sawHistory).toContain('first-turn-marker');

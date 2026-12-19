@@ -4,7 +4,6 @@ import { createAgentLoop } from '../src/server';
 import { Store } from '../src/db';
 import type { Config } from '../src/config';
 import type { Monid } from '../src/monid';
-import { forcedToolFor } from '../src/intents';
 import { describeCompany } from '../src/tools/describe';
 import { scout } from '../src/tools/scout';
 
@@ -49,76 +48,51 @@ function makeApi(overrides: { calls?: string[]; homepage?: unknown; reddit?: unk
   return { api, calls };
 }
 
-function forcedAwareModel(expectedTool: string, args: Record<string, unknown>, answer: string, seen: { forcedName?: string } = {}) {
+function nativeToolModel(toolName: string, args: Record<string, unknown>, answer: string, seen: { toolChoice?: unknown } = {}) {
   let call = 0;
   return new MockLanguageModelV4({
     doGenerate: async (options: any) => {
       call++;
       const usage = { inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 10, text: 10, reasoning: undefined } };
       if (call === 1) {
-        const choice = options.toolChoice;
-        const forcedName = choice && typeof choice === 'object' && choice.type === 'tool' ? choice.toolName : undefined;
-        seen.forcedName = forcedName;
-        if (forcedName === expectedTool) {
-          return {
-            content: [{ type: 'tool-call', toolCallId: 'call-1', toolName: forcedName, input: JSON.stringify(args) }],
-            finishReason: { unified: 'tool-calls', raw: undefined }, usage, warnings: [],
-          } as any;
-        }
-        return { content: [{ type: 'text', text: 'I think I know this from memory without searching.' }], finishReason: { unified: 'stop', raw: undefined }, usage, warnings: [] } as any;
+        seen.toolChoice = options.toolChoice;
+        return {
+          content: [{ type: 'tool-call', toolCallId: 'call-1', toolName, input: JSON.stringify(args) }],
+          finishReason: { unified: 'tool-calls', raw: undefined }, usage, warnings: [],
+        } as any;
       }
       return { content: [{ type: 'text', text: answer }], finishReason: { unified: 'stop', raw: undefined }, usage, warnings: [] } as any;
     },
   });
 }
 
-test('forced intents route brand questions to search, domains after questions to homepage describe, and battlecards only on explicit checks', () => {
-  expect(forcedToolFor('i wanna know about a brand called monid what is it?')).toEqual({ tool: 'live_web_search', lookup: true });
-  expect(forcedToolFor('monid.ai', ['i wanna know about a brand called monid what is it?'])).toEqual({ tool: 'describe_company', lookup: true });
-  expect(forcedToolFor('monid.ai')).toEqual({ tool: 'run_competitor_battlecard', lookup: false });
-  expect(forcedToolFor('what is monid.ai?')).toEqual({ tool: 'describe_company', lookup: true });
-  expect(forcedToolFor('any alternative to monid?')).toEqual({ tool: 'live_web_search', lookup: true });
-  expect(forcedToolFor('did OpenAI launch a new model?')).toEqual({ tool: 'live_web_search', lookup: true });
-  expect(forcedToolFor('check out Stripe')).toEqual({ tool: 'run_competitor_battlecard', lookup: false });
-  expect(forcedToolFor('linear.app vs jira.com')).toEqual({ tool: 'compare_competitors', lookup: false });
-  expect(forcedToolFor('find switching leads for klaviyo.com')).toEqual({ tool: 'find_switching_leads', lookup: false });
-  expect(forcedToolFor('make me an attack pack for stripe.com')).toEqual({ tool: 'generate_attack_pack', lookup: false });
-  expect(forcedToolFor('brief')).toEqual({ tool: 'run_digest', lookup: false });
-  expect(forcedToolFor('export')).toEqual({ tool: 'export_report', lookup: false });
-  expect(forcedToolFor('hi')).toBeUndefined();
-  expect(forcedToolFor("what's up?")).toBeUndefined();
-  expect(forcedToolFor('what can you do?')).toBeUndefined();
-  expect(forcedToolFor('what about their pricing?')).toBeUndefined();
-});
-
-test('real agent path forces live_web_search for a brand question even if the model wants to answer from memory', async () => {
+test('agent uses auto tool choice and executes native tool calls chosen by the model', async () => {
   const db = new Store(':memory:');
   try {
     const { api, calls } = makeApi();
-    const seen: { forcedName?: string } = {};
-    const model = forcedAwareModel('live_web_search', { query: 'monid what is it' }, 'Monid is a pay-per-call AI tool marketplace at monid.ai.', seen);
+    const seen: { toolChoice?: unknown } = {};
+    const model = nativeToolModel('live_web_search', { query: 'monid what is it' }, 'Monid is a pay-per-call AI tool marketplace at monid.ai.', seen);
     const loop = createAgentLoop(cfg(), db, api, { model });
     const answer = await loop('chat', 'q1', 'i wanna know about a brand called monid what is it?', AbortSignal.timeout(1000));
-    expect(seen.forcedName).toBe('live_web_search');
+    expect(JSON.stringify(seen.toolChoice)).not.toContain('live_web_search');
     expect(calls).toEqual(['search']);
     expect(answer).toContain('monid.ai');
-    expect(answer).not.toContain('Money ID');
     expect(answer).not.toContain('without searching');
   } finally { db.close(); }
 });
 
-test('bare domain after a question scrapes the homepage instead of dumping the battlecard template', async () => {
+test('bare domain after a question uses homepage summary without dumping the battlecard template', async () => {
   const db = new Store(':memory:');
   try {
     db.begin('chat', 'seed');
     db.addMessage('chat', 'user', 'i wanna know about a brand called monid what is it?');
     db.addMessage('chat', 'assistant', 'Let me look that up.');
     const { api, calls } = makeApi();
-    const seen: { forcedName?: string } = {};
-    const model = forcedAwareModel('describe_company', { domain: 'monid.ai' }, 'Monid is a pay-per-call AI tool marketplace at monid.ai for AI agents.', seen);
+    const seen: { toolChoice?: unknown } = {};
+    const model = nativeToolModel('describe_company', { domain: 'monid.ai' }, 'Monid is a pay-per-call AI tool marketplace at monid.ai for AI agents.', seen);
     const loop = createAgentLoop(cfg(), db, api, { model });
     const answer = await loop('chat', 'q2', 'monid.ai', AbortSignal.timeout(1000));
-    expect(seen.forcedName).toBe('describe_company');
+    expect(JSON.stringify(seen.toolChoice)).not.toContain('describe_company');
     expect(calls).toEqual(['pricing']);
     expect(answer).toContain('marketplace');
     expect(answer).not.toContain('• Pricing:');
@@ -151,7 +125,7 @@ test('battlecard starts with homepage summary, shows real Reddit evidence, hides
       ads: { success: true, results: [] },
     });
     const card = await scout(api, db, 'chat', 'stripe.com', AbortSignal.timeout(2000));
-    expect(card.startsWith('STRIPE.COM — quick read\n\nWhat they do: Stripe builds payments infrastructure for businesses.')).toBe(true);
+    expect(card.startsWith('STRIPE.COM — quick read\n\nWhat it is: Stripe builds payments infrastructure for businesses.')).toBe(true);
     expect(card).toContain('Stripe is too expensive for indie devs');
     expect(card).toContain('Stripe fees hurt our margins');
     expect(card).not.toContain('returned');

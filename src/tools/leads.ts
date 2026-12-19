@@ -19,28 +19,29 @@ function oneLine(value: string, limit: number) {
   return clip(clean(value, limit * 2).replace(/\s+/g, ' ').trim(), limit);
 }
 
+function hasAny(value: string, words: string[]) {
+  return words.some(word => value.includes(word));
+}
+
 function intentScore(text: string) {
   const value = text.toLowerCase();
   let score = 0;
-  const weights: [RegExp, number][] = [
-    [/\balternative(?:s)?\s+to\b|\bswitch(?:ing)?\s+from\b|\bleaving\b|\breplace(?:ment)?\b/, 5],
-    [/\bhate\b|\bfrustrat|\bcancel(?:ling|ed)?\b|\brefund\b|\bworst\b/, 4],
-    [/\bexpensive\b|\bovercharg|\bprice|pricing|cost|billing/, 3],
-    [/\bproblem|\bissue|\bslow\b|\bsupport\b|\bcomplain/, 2],
-  ];
-  for (const [pattern, weight] of weights) if (pattern.test(value)) score += weight;
+  if (hasAny(value, ['alternative', 'switching from', 'leaving', 'replacement'])) score += 5;
+  if (hasAny(value, ['hate', 'frustrat', 'cancel', 'refund', 'worst'])) score += 4;
+  if (hasAny(value, ['expensive', 'overcharg', 'price', 'pricing', 'cost', 'billing'])) score += 3;
+  if (hasAny(value, ['problem', 'issue', 'slow', 'support', 'complain'])) score += 2;
   return score;
 }
 
 function replyAngleFor(text: string, competitor: string) {
   const value = text.toLowerCase();
-  if (/pricing|price|cost|expens|bill|refund|charge/.test(value)) {
+  if (hasAny(value, ['pricing', 'price', 'cost', 'expens', 'bill', 'refund', 'charge'])) {
     return `Acknowledge the pricing pain, share a plain cost comparison against ${competitor}, and ask which plan limit hurts most.`;
   }
-  if (/alternative|switch|leaving|replace/.test(value)) {
+  if (hasAny(value, ['alternative', 'switch', 'leaving', 'replace'])) {
     return `Ask which one feature is driving the switch from ${competitor}, then send a short migration checklist — no hard sell.`;
   }
-  if (/support|slow|issue|problem|bug|hate|frustrat/.test(value)) {
+  if (hasAny(value, ['support', 'slow', 'issue', 'problem', 'bug', 'hate', 'frustrat'])) {
     return `Validate the specific issue, ask how they work around it today, and offer a concrete 5-minute test against ${competitor}.`;
   }
   return `Reply with one useful observation about their workflow, then ask if a side-by-side check against ${competitor} would help.`;
@@ -48,7 +49,7 @@ function replyAngleFor(text: string, competitor: string) {
 
 export async function findSwitchingLeads(api: Monid, db: Store, chat: string, raw: string, signal: AbortSignal) {
   const target = targetFor(raw);
-  if (!target.domain) throw Error('Use the public domain, for example stripe.com, so I can save and report the leads.');
+  if (!target.domain) throw Error('Use a public domain so I can save and report the leads.');
   const name = target.name;
   const queries = [
     `site:reddit.com "${name}" alternative OR switching OR leaving`,

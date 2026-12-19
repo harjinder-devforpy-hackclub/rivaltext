@@ -21,13 +21,6 @@ export type AgentHooks = {
   run?: (chat: string, text: string, signal: AbortSignal) => Promise<string>;
 };
 
-export function watchIntent(text: string) {
-  if (/\b(?:don’t|don't|do not|never|avoid|should i|how (?:do|can) i)\b/i.test(text)) return;
-  if (/^(?:please\s+)?(?:release|delete|remove|cancel|stop watching)\b/i.test(text)) return 'release';
-  if (/^(?:please\s+)?pause\b/i.test(text)) return 'pause';
-  if (/^(?:please\s+|can you\s+|could you\s+)?(?:watch|monitor|track|alert me|notify me)\b/i.test(text)) return 'watch';
-}
-
 export function routes(turn: (req: Request) => Promise<Response>, hook: (req: Request) => Promise<Response>, db?: Store) {
   const app = new Hono();
   app.onError((error, c) => {

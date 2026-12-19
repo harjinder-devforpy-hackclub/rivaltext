@@ -37,7 +37,7 @@ test('Mission-Control dashboard and telemetry API show KPIs, cards, redaction, X
   const db = new Store(':memory:');
   try {
     db.begin('chat', 'seed');
-    db.save('chat', 'stripe.com', 'STRIPE.COM — quick read\n\nWhat they do: Stripe builds payments infrastructure.', 32540, [], {
+    db.save('chat', 'stripe.com', 'STRIPE.COM — quick read\n\nWhat it is: Stripe builds payments infrastructure.', 32540, [], {
       summary: 'Stripe builds payments infrastructure.', pricing: 'Enterprise custom. Talk to sales.',
       seo: 'Est. ~3M organic visits/mo.', ads: '1423 active ads (sample).', reddit: '10 posts mention it; 7 flag complaints.',
       jobs: '15 roles: 2 customer success, 3 growth/product.',

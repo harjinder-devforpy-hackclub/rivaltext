@@ -282,7 +282,7 @@ export function homepageExcerpt(raw: unknown, limit = 2600): string {
 
 export function cardFor(domain: string, facts: Facts, summary = ''): string {
   const header = `${domain.toUpperCase()} — quick read`;
-  const intro = summary ? `What they do: ${oneLine(summary, 145)}` : '';
+  const intro = summary ? `What it is: ${oneLine(summary, 145)}` : '';
   const vulnerability = `Vulnerability: ${vulnerabilityFor(facts).label}`;
   const body = names.map(name => `• ${labels[name]}: ${oneLine(facts[name] || 'Unavailable', 145)}`).join('\n');
   return clip([header, intro, vulnerability, body].filter(Boolean).join('\n\n'), 1199);

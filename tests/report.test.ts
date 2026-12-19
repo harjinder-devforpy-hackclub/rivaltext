@@ -128,7 +128,7 @@ test('homepage summary comes from Firecrawl metadata or page text and starts the
   expect(homepageSummary(raw)).toContain('pay-per-call AI tool marketplace');
   const facts = buildFacts('klaviyo.com', { pricing, seo, ads, reddit, jobs });
   const card = cardFor('klaviyo.com', facts, homepageSummary(raw));
-  expect(card.indexOf('What they do:')).toBeLessThan(card.indexOf('• Pricing:'));
+  expect(card.indexOf('What it is:')).toBeLessThan(card.indexOf('• Pricing:'));
 });
 
 test('battlecard is plain text, under 1200 characters, and labels each signal once', () => {

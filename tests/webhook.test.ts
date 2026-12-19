@@ -1,6 +1,6 @@
 import {test,expect} from 'bun:test';
 import {createKeikiHandler} from '@onkeiki/ai-sdk';
-import {routes,watchIntent} from '../src/server';
+import {routes} from '../src/server';
 import {Store} from '../src/db';
 import {firecrawl,parseHint,verifiedReason} from '../src/webhooks/firecrawl';
 import {Monid} from '../src/monid';
@@ -48,10 +48,7 @@ test('only matching, completed, meaningful changes can reserve a delivery',()=>{
     expect(db.claim(monitorId,crypto.randomUUID())).toBe(false);
   }finally{db.close()}
 });
-test('daily pricing request and explicit watch management',()=>{
-  expect(watchIntent('Watch their pricing page daily and give me 3 angles')).toBe('watch');
-  expect(watchIntent('Do not watch their pricing')).toBeUndefined();
-  expect(watchIntent('pause klaviyo.com')).toBe('pause');
+test('daily pricing monitor creation uses the public pricing URL',()=>{
   expect(creation('klaviyo.com','https://example.com','Price').body.targets[0]?.urls).toEqual(['https://klaviyo.com/pricing']);
 });
 test('local chat cannot create a watch that never alerts',async()=>{

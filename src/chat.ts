@@ -31,7 +31,8 @@ try {
   for await (const line of rl) {
     const message = line.trim();
     if (!message) { if (interactive) output.write('\nYou: '); continue; }
-    if (/^(?:exit|quit)$/i.test(message)) break;
+    const command = message.trim().toLowerCase();
+    if (command === 'exit' || command === 'quit') break;
     try {
       const answer = await run(chat, `local-${randomUUID()}`, message, AbortSignal.timeout(60000));
       if (answer) await send(answer);
