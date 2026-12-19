@@ -15,6 +15,11 @@ export function parseHint(body: unknown) {
 const check = z.object({ id: z.uuid(), monitorId: z.uuid(), status: z.string(), summary: z.object({ changed: z.number().int().nonnegative() }) });
 const page = z.object({ url: z.string(), status: z.string(), judgment: z.object({ meaningful: z.boolean(), reason: z.string().optional() }).nullish() });
 const details = check.extend({ pages: z.array(page).default([]) });
+// Monid returns the list as { items } on a live monitor and as { success, data } in the webhook path.
+const checkList = z.union([
+  z.object({ success: z.literal(true), data: z.array(check) }).transform(x => x.data),
+  z.object({ items: z.array(check) }).transform(x => x.items),
+]);
 export function verifiedReason(raw: unknown, monitorId: string, checkId: string, domain: string) {
   const { data } = z.object({ success: z.literal(true), data: details }).parse(raw);
   if (data.monitorId !== monitorId || data.id !== checkId || data.status !== 'completed' || !data.summary.changed) return;
@@ -37,7 +42,7 @@ function watchDelivery(api: Monid, db: Store, key: string) {
     let claimed = false;
     try {
       const listing = unwrap(await api.run('checks', { pathParams: { monitorId }, queryParams: { limit: 10 } }));
-      const { data } = z.object({ success: z.literal(true), data: z.array(check) }).parse(listing);
+      const data = checkList.parse(listing);
       const found = data.find(c => c.monitorId === monitorId && c.id === checkId);
       if (!found || found.status !== 'completed' || found.summary.changed === 0) return 'quiet';
       const verified = unwrap(await api.run('detail', { pathParams: { monitorId, checkId } }));
@@ -88,7 +93,7 @@ export function firecrawl(api: Monid, db: Store, key: string, secret = '') {
 }
 
 // Local mode: no public webhook is needed. Check each active watch on a timer.
-// Chats from the dashboard playground cannot receive Keiki alerts, so they are skipped.
+// Local terminal chats cannot receive Keiki alerts, so they are skipped.
 export function startWatchPoller(api: Monid, db: Store, key: string, everyMs = 10 * 60 * 1000) {
   const deliver = watchDelivery(api, db, key);
   const handled = new Set<string>();
@@ -98,10 +103,10 @@ export function startWatchPoller(api: Monid, db: Store, key: string, everyMs = 1
     running = true;
     try {
       for (const watch of db.allWatches()) {
-        if (watch.status !== 'active' || watch.chat === 'local-terminal' || watch.chat.startsWith('mcp:playground:')) continue;
+        if (watch.status !== 'active' || watch.chat === 'local-terminal') continue;
         try {
           const listing = unwrap(await api.run('checks', { pathParams: { monitorId: watch.id }, queryParams: { limit: 5 } }));
-          const { data } = z.object({ success: z.literal(true), data: z.array(check) }).parse(listing);
+          const data = checkList.parse(listing);
           for (const found of data) {
             const id = `${watch.id}:${found.id}`;
             if (found.status !== 'completed' || found.summary.changed === 0 || handled.has(id) || db.seen(watch.id, found.id)) continue;

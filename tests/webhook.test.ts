@@ -98,13 +98,13 @@ test('unknown domain release is handled cleanly',async()=>{
     expect(answer).toBe('No watch for unknown.com.');
   }finally{db.close()}
 });
-test('watch poller sends one alert for a meaningful change and skips playground chats',async()=>{
+test('watch poller sends one alert for a meaningful change and skips local chats',async()=>{
   const db=new Store(':memory:');
   const originalFetch=globalThis.fetch;
   try{
     db.begin('user','turn');db.watch('user',monitorId,'klaviyo.com','price');
-    const playgroundId=crypto.randomUUID();
-    db.begin('mcp:playground:x','turn');db.watch('mcp:playground:x',playgroundId,'vercel.com','price');
+    const localId=crypto.randomUUID();
+    db.begin('local-terminal','turn');db.watch('local-terminal',localId,'vercel.com','price');
     const calls:{name:string;monitorId?:string}[]=[];
     const api={run:async(name:string,input:{pathParams?:{monitorId?:string}})=>{
       calls.push({name,monitorId:input.pathParams?.monitorId});
@@ -126,7 +126,7 @@ test('watch poller sends one alert for a meaningful change and skips playground 
       expect(sent.length).toBe(1);
       expect(sent[0]).toContain('RIVAL ALERT · klaviyo.com');
       expect(sent[0]).toContain('Free tier cut');
-      expect(calls.some(c=>c.monitorId===playgroundId)).toBe(false);
+      expect(calls.some(c=>c.monitorId===localId)).toBe(false);
     }finally{stop();}
   }finally{
     globalThis.fetch=originalFetch;db.close();
