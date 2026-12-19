@@ -12,7 +12,7 @@ export function parseHint(body: unknown) {
 }
 const check = z.object({ id: z.uuid(), monitorId: z.uuid(), status: z.string(), summary: z.object({ changed: z.number().int().nonnegative() }) });
 const page = z.object({ url: z.string(), status: z.string(), judgment: z.object({ meaningful: z.boolean(), reason: z.string().optional() }).nullish() });
-const details = check.extend({ pages: z.array(page) });
+const details = check.extend({ pages: z.array(page).default([]) });
 export function verifiedReason(raw: unknown, monitorId: string, checkId: string, domain: string) {
   const { data } = z.object({ success: z.literal(true), data: details }).parse(raw);
   if (data.monitorId !== monitorId || data.id !== checkId || data.status !== 'completed' || !data.summary.changed) return;

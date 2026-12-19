@@ -18,6 +18,11 @@ test('config validates keys and public URLs', () => {
   expect(c.PUBLIC_URL).toBe('https://example.com');
   expect(c.ALLOW_PAID_RUNS).toBe(true);
   expect(c.missingModel).toBe('');
+  expect(parseConfig({ MONID_API_KEY: 'x', LLM_PROVIDER: '' }).LLM_PROVIDER).toBe('nvidia');
+  for (const url of ['https://abc.ngrok-free.app', 'https://demo.trycloudflare.com', 'https://rival.up.railway.app']) {
+    expect(parseConfig({ MONID_API_KEY: 'x', PUBLIC_URL: url }).PUBLIC_URL).toBe(url);
+  }
+  expect(parseConfig({ MONID_API_KEY: 'x', PUBLIC_URL: 'https://demo.trycloudflare.com/' }).PUBLIC_URL).toBe('https://demo.trycloudflare.com');
 });
 
 test('.env.example is parseable and has no template marker', () => {
@@ -32,6 +37,7 @@ test('error and log helpers normalize and redact secrets', () => {
   const redacted = redact('Authorization: Bearer abc123 sk-abcdefghijk');
   expect(redacted).not.toContain('abc123');
   expect(redacted).not.toContain('sk-abcdefghijk');
+  expect(redact('Visit https://stripe.com/pricing for plans')).toContain('https://stripe.com/pricing');
   expect(userMessage(new Error('Monid HTTP 401'), 'fallback')).toContain('API key');
   expect(userMessage(new Error('Monid HTTP 429'), 'fallback')).toContain('busy');
   expect(userMessage({ message: 'network down' }, 'fallback')).toContain('unavailable');

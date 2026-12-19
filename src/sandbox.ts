@@ -9,21 +9,21 @@ import { logReason } from './utils/errors';
 
 const apiBase = 'https://onkeiki.com/api/v1';
 const messageSchema = z.object({
-  text: z.string().optional(),
-  content: z.string().optional(),
-  messageId: z.string().optional(),
-  silent: z.boolean().optional(),
-  screening: z.object({ flagged: z.boolean() }).optional(),
+  text: z.string().nullish(),
+  content: z.string().nullish(),
+  messageId: z.string().nullish(),
+  silent: z.boolean().nullish(),
+  screening: z.object({ flagged: z.boolean() }).nullish(),
 }).passthrough();
 const turnSchema = z.object({
   turnId: z.string().min(1),
   conversationId: z.string().min(1),
-  heldBack: z.boolean().optional(),
-  silent: z.boolean().optional(),
-  quietLoop: z.boolean().optional(),
+  heldBack: z.boolean().nullish(),
+  silent: z.boolean().nullish(),
+  quietLoop: z.boolean().nullish(),
   turnToken: z.string().min(1),
-  turnUrl: z.string().url().optional(),
-  keiki: z.object({ turnUrl: z.string().url() }).passthrough().optional(),
+  turnUrl: z.string().url().nullish(),
+  keiki: z.object({ turnUrl: z.string().url() }).passthrough().nullish(),
   messages: z.array(messageSchema).default([]),
 }).passthrough();
 const inboxSchema = z.object({

@@ -137,10 +137,11 @@ cp .env.example .env
 Add these to `.env`:
 
 - `MONID_API_KEY`
-- `KEIKI_API_KEY` (or `KEIKI_SIGNING_SECRET` for webhook mode)
+- `KEIKI_API_KEY` for polling mode (`bun run start`)
+- `KEIKI_SIGNING_SECRET` for webhook mode (`bun run serve`)
 - `NVIDIA_API_KEY` or `LLM_API_KEY`
 - `PUBLIC_URL` for daily monitors and alerts
-- `FIRECRAWL_WEBHOOK_SECRET` is optional. If you set it, send it as the `x-webhook-secret` header.
+- `FIRECRAWL_WEBHOOK_SECRET` is optional. If set, configure Firecrawl to send it as `x-webhook-secret`; otherwise webhook requests get `401`.
 - `ALLOW_PAID_RUNS` and `ALLOW_MONITORS` default to `true` for the demo.
 
 Then run:

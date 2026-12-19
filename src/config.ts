@@ -13,7 +13,7 @@ const publicUrl = z.union([
       return publicHostname(url.hostname) && url.origin === value.replace(/\/$/, '');
     } catch { return false; }
   }, 'Use a public HTTPS URL like https://your-tunnel.example'),
-]).default('');
+]).default('').transform(value => value ? new URL(value).origin : '');
 const schema = z.object({
   MONID_API_KEY: required,
   KEIKI_API_KEY: z.string().trim().default(''),
@@ -21,7 +21,7 @@ const schema = z.object({
   FIRECRAWL_WEBHOOK_SECRET: z.string().trim().default(''),
   PUBLIC_URL: publicUrl,
   LLM_MODEL: z.string().trim().default(''),
-  LLM_PROVIDER: z.string().trim().toLowerCase().default('nvidia')
+  LLM_PROVIDER: z.string().trim().toLowerCase().default('nvidia').transform(value => value || 'nvidia')
     .refine(value => ['nvidia', 'google', 'openai', 'anthropic'].includes(value), 'Use nvidia, google, openai or anthropic'),
   LLM_API_KEY: z.string().trim().default(''),
   LLM_BASE_URL: z.union([z.literal(''), z.url({ protocol: /^https$/ }).transform(url => url.replace(/\/$/, ''))]).default(''),

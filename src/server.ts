@@ -296,7 +296,7 @@ if (import.meta.main) {
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    try { server.stop(true); } catch { /* already stopped */ }
+    try { void Promise.resolve(server.stop(true)).catch(() => {}); } catch { /* already stopped */ }
     try { close(); } catch { /* already closed */ }
     log('shutdown');
   };

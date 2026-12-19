@@ -40,7 +40,9 @@ test('only matching, completed, meaningful changes can reserve a delivery',()=>{
     expect(verify()).toBeUndefined();page.judgment.meaningful=true;
     check.status='running';expect(verify()).toBeUndefined();check.status='completed';
     check.monitorId=crypto.randomUUID();expect(verify()).toBeUndefined();check.monitorId=monitorId;
-    expect(verify()).toBe('Price changed');expect(db.claim(monitorId,checkId)).toBe(true);
+    expect(verify()).toBe('Price changed');
+    expect(verifiedReason({success:true,data:{id:checkId,monitorId,status:'completed',summary:{changed:1}}},monitorId,checkId,domain)).toBeUndefined();
+    expect(db.claim(monitorId,checkId)).toBe(true);
     db.delivered(monitorId,checkId);expect(db.claim(monitorId,checkId)).toBe(false);
     expect(db.change('other',monitorId,'paused')).toBe(false);db.change('user',monitorId,'paused');
     expect(db.claim(monitorId,crypto.randomUUID())).toBe(false);
