@@ -152,6 +152,7 @@ function factsFrom(raw: string | null): Record<string, unknown> | null {
 
 export function systemPrompt(now: Date, saved: { domain: string; card: string }[], profile: string | null) {
   const date = now.toISOString().slice(0, 10);
+  const monthYear = `${now.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })} ${now.getUTCFullYear()}`;
   const savedBlock = saved.length
     ? saved.map(item => `- ${item.domain}: ${item.card}`).join('\n').slice(0, 3200)
     : 'None yet.';
@@ -164,7 +165,7 @@ Tool selection:
 - Call respond_directly only for plain greetings, thanks, simple small talk, or questions about RivalText itself that need no external facts. For any company, product, pricing, news, research, or current question, call the matching research, saved-intel, comparison, leads, attack, or monitor tool instead.
 - For any question about a company, product, pricing, news, launch, feature, definition, or alternatives, call a live research tool before answering. Never answer factual or current questions from stale memory.
 - Call get_saved_intel first when the user asks about something already saved in this conversation, asks a follow-up, or when saved evidence can answer at no cost.
-- Use live_web_search for open factual or current questions when no specific domain is known. Use describe_company when the user asks about one specific company or domain without asking for a full battlecard. If the user sends a bare domain, or follows up with a domain after asking a question, answer their actual question from the company page or search results; do not dump a full battlecard unless the user asks for a full check.
+- Use live_web_search for open factual or current questions when no specific domain is known. For anything the user calls "latest", "newest", "recent", or "current" (models, launches, news, pricing), put ${monthYear} in the search query. When results show several dates, trust the most recently dated result first. Use describe_company when the user asks about one specific company or domain without asking for a full battlecard. If the user sends a bare domain, or follows up with a domain after asking a question, answer their actual question from the company page or search results; do not dump a full battlecard unless the user asks for a full check.
 - Use run_competitor_battlecard only when the user asks for a full competitor check, battlecard, deep dive, analysis, or research report on a company.
 - Use compare_competitors when the user asks to compare, choose between, or see a head-to-head for two competitors.
 - Use find_switching_leads when the user asks who is complaining, unhappy, leaving, or seeking alternatives, or asks for buyer or switching leads.
@@ -312,7 +313,7 @@ function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortS
     live_web_search: tool({
       description: 'Run a free live web search for current events, news, launches, pricing, definitions, companies, products, software, or alternatives. Use before answering factual or current questions so answers come from fresh results, not memory. Costs $0.',
       inputSchema: z.object({
-        query: z.string().describe('Short search query'),
+        query: z.string().describe('Short search query. For latest, newest, recent, or current topics, include the current month and year given in the system prompt.'),
       }),
       execute: async ({ query }) => {
         try {
