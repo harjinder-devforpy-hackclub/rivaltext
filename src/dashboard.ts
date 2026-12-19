@@ -390,10 +390,11 @@ const script = `
   var watchBaseline=Number(document.body.getAttribute('data-watches')||0);
   var firstRender=true;
   var NS='http://www.w3.org/2000/svg';
+  function unescapeText(s){var t=document.createElement('textarea');t.innerHTML=String(s);return t.value;}
   function el(tag,className,text){
     var node=document.createElement(tag);
     if(className)node.className=className;
-    if(text!==undefined)node.textContent=text;
+    if(text!==undefined)node.textContent=unescapeText(text);
     return node;
   }
   function logoKey(platform){

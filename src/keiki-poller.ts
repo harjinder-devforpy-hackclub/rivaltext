@@ -129,7 +129,9 @@ async function handleTurn(turn: Turn, run: RunTurn, signal: AbortSignal) {
     const id = chat + ':' + (parts.at(-1)?.messageId ?? turn.turnId);
     const answer = await run(chat, id, text, AbortSignal.any([signal, AbortSignal.timeout(60000)]));
     if (answer) {
-      const partsOut = replyParts(answer);
+      // Keiki replies show no pricing: drop the cost receipt line.
+      const withoutPricing = answer.split('\n').filter(line => !/^\s*Cost:.*Follow-ups:/.test(line)).join('\n');
+      const partsOut = replyParts(withoutPricing);
       if (partsOut.length) await sendStream(partsOut);
       console.log(`[keiki] sent ${partsOut.length} reply ${partsOut.length === 1 ? 'part' : 'parts'} via one stream`);
     }
