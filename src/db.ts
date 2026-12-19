@@ -106,15 +106,17 @@ export class Store {
   }
 
   seen(id: string, check: string): boolean {
-    return !!this.db.query('SELECT 1 FROM deliveries WHERE monitor=? AND check_id=?').get(id,check);
+    return !!this.db.query('SELECT 1 FROM deliveries WHERE monitor=? AND check_id=? AND sent=1').get(id,check);
   }
 
-  // Reserve before sending. A timed-out push can have reached Keiki, so do not
-  // release its slot or permit a second webhook to resend it.
+  // Reserve before sending. A failed push stays reserved so the webhook can
+  // retry with the same idempotency key. A delivered check is never resent.
   claim(id: string, check: string): boolean {
     return this.db.transaction(() => {
       const watch = this.active(id);
       if (!watch || watch.last_check_id === check || this.seen(id,check)) return false;
+      const existing = this.db.query<{sent:number}, [string,string]>('SELECT sent FROM deliveries WHERE monitor=? AND check_id=?').get(id,check);
+      if (existing) return true;
       const reserved = this.db.run(
         'UPDATE users SET alerts=alerts+1 WHERE chat=? AND alerts<2 AND stopped=0', [watch.chat]
       );
