@@ -1,7 +1,8 @@
 import {z} from 'zod';
 import {unwrap,type Monid} from '../monid';
 import type {Store} from '../db';
-import {normalize} from '../utils/domain';
+import {normalize, publicHostname} from '../utils/domain';
+import {rawError} from '../utils/errors';
 
 export function list(db:Store,chat:string){
   return db.list(chat).map(w=>`${w.domain} · ${w.status} · daily UTC`).join('\n')||'No watches yet.';
@@ -18,13 +19,24 @@ export async function monitor(api:Monid,db:Store,chat:string,domain:string,actio
     if(!target)return `No watch for ${domain}.`;
     if(target.status==='paused'&&action==='pause')return `${domain} is already paused.`;
     const pathParams={monitorId:target.id};
-    const result=await api.run(action,action==='pause'?{pathParams,body:{status:'paused'}}:{pathParams},signal);
-    unwrap(result);
+    try {
+      const result=await api.run(action,action==='pause'?{pathParams,body:{status:'paused'}}:{pathParams},signal);
+      unwrap(result);
+    } catch (error) {
+      if (/\b404\b|not found/i.test(rawError(error))) {
+        if (db.change(chat,target.id,'released')) return `${domain} watch is no longer active.`;
+      }
+      throw error;
+    }
     const status=action==='pause'?'paused':'released';
     if(!db.change(chat,target.id,status))throw Error('Watch not found');
     return `${domain} watch ${status}.`;
   }
   if(chat==='local-terminal')return 'Alerts need Keiki. Use iMessage to create a watch.';
+  try {
+    const url=new URL(publicUrl);
+    if(url.protocol!=='https:'||!publicHostname(url.hostname)||url.origin!==publicUrl.replace(/\/$/,''))return 'Add a public HTTPS PUBLIC_URL to .env before creating a watch.';
+  } catch { return 'Add a public HTTPS PUBLIC_URL to .env before creating a watch.'; }
   if(active)return `Already watching ${domain} daily.`;
   if(entries.length)return `Release the paused watch for ${domain} first.`;
   const key=JSON.stringify([chat,domain]);

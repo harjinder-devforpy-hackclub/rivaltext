@@ -16,35 +16,42 @@ export class Store {
   private readonly db: Database;
 
   constructor(path: string) {
-    const dir = dirname(path);
-    if (path !== ':memory:' && dir && dir !== '.' && dir !== '') mkdirSync(dir, { recursive: true });
-    this.db = new Database(path, { create: true, strict: true });
-    this.db.exec(`
-      PRAGMA busy_timeout=5000;
-      PRAGMA journal_mode=WAL;
-      PRAGMA foreign_keys=ON;
-      CREATE TABLE IF NOT EXISTS users(
-        chat TEXT PRIMARY KEY, focus TEXT, alerts INTEGER NOT NULL DEFAULT 0,
-        stopped INTEGER NOT NULL DEFAULT 0, opt_time INTEGER NOT NULL DEFAULT 0
-      );
-      CREATE TABLE IF NOT EXISTS turns(id TEXT PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat));
-      CREATE TABLE IF NOT EXISTS snapshots(
-        id INTEGER PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat), domain TEXT NOT NULL,
-        card TEXT NOT NULL, cost_micro_usd INTEGER, receipts TEXT NOT NULL, facts TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS recent ON snapshots(chat,id DESC);
-      CREATE TABLE IF NOT EXISTS monitors(
-        id TEXT PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat), domain TEXT NOT NULL,
-        goal TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', last_check_id TEXT
-      );
-      CREATE UNIQUE INDEX IF NOT EXISTS watch_once ON monitors(chat,domain) WHERE status='active';
-      CREATE TABLE IF NOT EXISTS deliveries(
-        monitor TEXT NOT NULL REFERENCES monitors(id), check_id TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY(monitor,check_id)
-      );
-    `);
-    const columns = this.db.query<{ name: string }, []>('PRAGMA table_info(snapshots)').all();
-    if (!columns.some(column => column.name === 'facts')) this.db.run('ALTER TABLE snapshots ADD COLUMN facts TEXT');
+    let db: Database | undefined;
+    try {
+      const dir = dirname(path);
+      if (path !== ':memory:' && dir && dir !== '.' && dir !== '') mkdirSync(dir, { recursive: true });
+      db = new Database(path, { create: true, strict: true });
+      db.exec(`
+        PRAGMA busy_timeout=5000;
+        PRAGMA journal_mode=WAL;
+        PRAGMA foreign_keys=ON;
+        CREATE TABLE IF NOT EXISTS users(
+          chat TEXT PRIMARY KEY, focus TEXT, alerts INTEGER NOT NULL DEFAULT 0,
+          stopped INTEGER NOT NULL DEFAULT 0, opt_time INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS turns(id TEXT PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat));
+        CREATE TABLE IF NOT EXISTS snapshots(
+          id INTEGER PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat), domain TEXT NOT NULL,
+          card TEXT NOT NULL, cost_micro_usd INTEGER, receipts TEXT NOT NULL, facts TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS recent ON snapshots(chat,id DESC);
+        CREATE TABLE IF NOT EXISTS monitors(
+          id TEXT PRIMARY KEY, chat TEXT NOT NULL REFERENCES users(chat), domain TEXT NOT NULL,
+          goal TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', last_check_id TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS watch_once ON monitors(chat,domain) WHERE status='active';
+        CREATE TABLE IF NOT EXISTS deliveries(
+          monitor TEXT NOT NULL REFERENCES monitors(id), check_id TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(monitor,check_id)
+        );
+      `);
+      const columns = db.query<{ name: string }, []>('PRAGMA table_info(snapshots)').all();
+      if (!columns.some(column => column.name === 'facts')) db.run('ALTER TABLE snapshots ADD COLUMN facts TEXT');
+    } catch {
+      try { db?.close(); } catch { /* already closed */ }
+      throw Error('Cannot open local database. Check DB_PATH in .env and folder permissions.');
+    }
+    this.db = db!;
   }
 
   close() { this.db.close(); }
@@ -55,6 +62,13 @@ export class Store {
       ON CONFLICT(chat) DO UPDATE SET stopped=excluded.stopped,opt_time=excluded.opt_time
       WHERE excluded.opt_time>users.opt_time OR (excluded.opt_time=users.opt_time AND excluded.stopped=1)`,
       [chat, Number(stop), time]);
+  }
+
+  newTurn(chat: string, turn: string): boolean {
+    return this.db.transaction(() => {
+      this.db.run('INSERT OR IGNORE INTO users(chat) VALUES(?)', [chat]);
+      return this.db.run('INSERT OR IGNORE INTO turns VALUES(?,?)', [turn, chat]).changes === 1;
+    }).immediate();
   }
 
   begin(chat: string, turn: string): boolean {

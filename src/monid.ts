@@ -55,11 +55,32 @@ export class Monid {
   }
   private async request(path:string,body?:object,signal=AbortSignal.timeout(12000),allowJob=false){
     if(!this.#key)throw Error('Missing MONID_API_KEY');
-    const response=await fetch('https://api.monid.ai/v1'+path,{method:body?'POST':'GET',redirect:'error',signal,headers:{Authorization:`Bearer ${this.#key}`,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
-    if(!response.ok&&!allowJob)throw Error(`Monid HTTP ${response.status}`);
-    let data:unknown;
-    try { data=await response.json(); } catch { throw Error('Monid returned an invalid response'); }
-    return {data,http:response.status};
+    const retryable=new Set([429,500,502,503,504]);
+    let lastError:unknown;
+    for(let attempt=0;attempt<3;attempt++){
+      const attemptSignal=AbortSignal.any([signal,AbortSignal.timeout(12000)]);
+      try{
+        const response=await fetch('https://api.monid.ai/v1'+path,{method:body?'POST':'GET',redirect:'error',signal:attemptSignal,headers:{Authorization:`Bearer ${this.#key}`,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+        if(!response.ok){
+          if(retryable.has(response.status)&&attempt<2){await response.body?.cancel();await this.backoff(attempt);continue;}
+          if(!allowJob)throw Error(`Monid HTTP ${response.status}`);
+        }
+        let data:unknown;
+        try { data=await response.json(); } catch { throw Error('Monid returned an invalid response'); }
+        return {data,http:response.status};
+      }catch(error){
+        if(error instanceof Error&&/^Monid HTTP (?!429|50[0234])/.test(error.message))throw error;
+        if(error instanceof Error&&error.message==='Monid HTTP 429'){lastError=error;}
+        if(signal.aborted)throw error;
+        lastError=error;
+        if(attempt===2)throw error instanceof Error?error:Error('Monid unavailable');
+        await this.backoff(attempt);
+      }
+    }
+    throw lastError instanceof Error?lastError:Error('Monid unavailable');
+  }
+  private async backoff(attempt:number){
+    await Bun.sleep(Math.min(1200,250*2**attempt)+Math.floor(Math.random()*150));
   }
   async discover(query:string,signal?:AbortSignal){
     const parsed=z.object({results:z.array(identity)}).safeParse((await this.request('/discover',{query},signal)).data);
@@ -109,7 +130,9 @@ export class Monid {
       if(response.http===202){
         while(!state||!final.includes(state)){
           signal.throwIfAborted(); await Bun.sleep(550); signal.throwIfAborted();
-          response=await this.poll(id,signal);state=job.safeParse(response.data).data?.status;
+          response=await this.poll(id,signal);
+          if(response.http<200||response.http>=300)throw Error(`Monid HTTP ${response.http}`);
+          state=job.safeParse(response.data).data?.status;
         }
       }
       const runResult=job.safeParse(response.data);

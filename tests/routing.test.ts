@@ -121,3 +121,43 @@ test('partial Monid failure still returns the other signals', async () => {
     expect(answer).toContain('• Pricing:');
   } finally { db.close(); }
 });
+
+test('opt-out and re-subscribe accept case and punctuation', async () => {
+  const db = new Store(':memory:');
+  try {
+    const loop = createAgentLoop(cfg(), db, fakeApi() as unknown as Monid);
+    const signal = AbortSignal.timeout(1000);
+    expect(await loop('chat', 'o1', ' STOP!! ', signal)).toContain('opted out');
+    expect(await loop('chat', 'o2', 'unsubscribe.', signal)).toContain('opted out');
+    expect(await loop('chat', 'o3', 'CANCEL?', signal)).toContain('opted out');
+    expect(await loop('chat', 'o4', 'start', signal)).toContain('opted in');
+  } finally { db.close(); }
+});
+
+test('emoji-only and invalid domain inputs get clear replies', async () => {
+  const db = new Store(':memory:');
+  try {
+    const loop = createAgentLoop(cfg(), db, fakeApi() as unknown as Monid);
+    const signal = AbortSignal.timeout(1000);
+    expect(await loop('chat', 'i1', '😀😀', signal)).toContain('competitor domain');
+    expect(await loop('chat', 'i2', 'scout localhost', signal)).toContain('competitor domain');
+  } finally { db.close(); }
+});
+
+test('LLM follow-up failure falls back to saved evidence', async () => {
+  const db = new Store(':memory:');
+  try {
+    const api = fakeApi();
+    let attempts = 0;
+    const loop = createAgentLoop(cfg(), db, api as unknown as Monid, {
+      chat: async () => 'chat',
+      analyze: async () => { attempts++; throw new Error('rate limit 429'); },
+    });
+    const signal = AbortSignal.timeout(1000);
+    await loop('chat', 'f1', 'scout example.com', signal);
+    const answer = await loop('chat', 'f2', 'how much does it cost?', signal);
+    expect(attempts).toBe(2);
+    expect(answer).toContain('saved evidence');
+    expect(answer).toContain('$29/mo');
+  } finally { db.close(); }
+});

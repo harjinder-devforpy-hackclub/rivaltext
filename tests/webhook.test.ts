@@ -18,6 +18,13 @@ test('unsigned Keiki, unknown monitor and forged requests cannot send',async()=>
     const res=await app.request('/keiki/turn',post);
     expect(res.status).toBeGreaterThanOrEqual(400);expect(res.status).toBeLessThan(500);
     expect((await app.request('/webhooks/firecrawl',post)).status).toBe(204);
+    const malformed=await app.request('/webhooks/firecrawl',{method:'POST',headers:{'Content-Type':'application/json'},body:'not json'});
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toEqual({error:'Invalid JSON body.'});
+    const missingSecret=await firecrawl(new Monid(),db,'','top-secret')(new Request('http://localhost/webhooks/firecrawl',{method:'POST',body:JSON.stringify(event)}));
+    expect(missingSecret.status).toBe(401);
+    const wrongSecret=await firecrawl(new Monid(),db,'','top-secret')(new Request('http://localhost/webhooks/firecrawl',{method:'POST',headers:{'x-webhook-secret':'wrong'},body:JSON.stringify(event)}));
+    expect(wrongSecret.status).toBe(401);
     expect(parseHint(event)).toEqual({monitorId,checkId});
     expect(parseHint({...event,id:crypto.randomUUID()})).toBeUndefined();
     expect(db.seen(monitorId,checkId)).toBe(false);
@@ -75,12 +82,22 @@ test('failed alert send releases its claim for webhook retry',async()=>{
     }) as typeof fetch;
     expect((await handler(request())).status).toBe(503);
     expect(db.seen(monitorId,checkId)).toBe(false);
+    await Bun.sleep(2100);
     fail=false;
     expect((await handler(request())).status).toBe(204);
     expect(db.seen(monitorId,checkId)).toBe(true);
   }finally{
     globalThis.fetch=originalFetch;db.close();
   }
+});
+test('unknown domain release is handled cleanly',async()=>{
+  const db=new Store(':memory:');
+  try{
+    db.begin('user','t');
+    const api={run:async()=>{throw Error('unexpected call')}} as unknown as Monid;
+    const answer=await monitor(api,db,'user','unknown.com','release','https://example.com',AbortSignal.timeout(1000));
+    expect(answer).toBe('No watch for unknown.com.');
+  }finally{db.close()}
 });
 test('non-active monitor is released if creation is not usable',async()=>{
   const db=new Store(':memory:');

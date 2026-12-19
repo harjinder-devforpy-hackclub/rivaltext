@@ -12,7 +12,8 @@ async function planLookup(api:Monid,raw:string,question:string,signal:AbortSigna
   for(const item of candidates.slice(0,5)){
     const route=(item.provider+' '+item.endpoint).toLowerCase();
     if(!terms.some(t=>route.includes(t))||!/search|reviews?|filings?|releases?|posts?|news|metrics|company/i.test(route)||/send|publish|create|delete|remove|monitor|webhook|account|people|contact|email|password|phone|token/i.test(route))continue;
-    const info=await api.inspect(item.provider,item.endpoint,signal);
+    let info;
+    try{info=await api.inspect(item.provider,item.endpoint,signal);}catch{continue;}
     if(info.method!=='GET'||info.input.body||info.price.type!=='PER_CALL'||info.price.amount.value>0.05||info.price.flatFee)continue;
     const input:Input={};let matches=false,valid=true;
     for(const part of ['queryParams','pathParams'] as const){

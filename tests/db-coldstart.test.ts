@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Database } from 'bun:sqlite';
@@ -32,6 +32,10 @@ test('cold starts and migrates a fresh database', () => {
     const migratedColumns = migratedDb.query<{ name: string }, []>('PRAGMA table_info(snapshots)').all().map(row => row.name);
     expect(migratedColumns).toContain('facts');
     migratedDb.close();
+
+    const corruptPath = join(dir, 'corrupt.sqlite');
+    writeFileSync(corruptPath, 'this is not a database');
+    expect(() => new Store(corruptPath)).toThrow('Cannot open local database. Check DB_PATH in .env and folder permissions.');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

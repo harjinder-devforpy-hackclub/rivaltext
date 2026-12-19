@@ -42,17 +42,33 @@ export function clip(text:string,limit:number){
   const boundary=Math.max(cut.lastIndexOf('\n'),cut.lastIndexOf('. '),cut.lastIndexOf('! '),cut.lastIndexOf('? '),cut.lastIndexOf('; '),cut.lastIndexOf(' '));
   return cut.slice(0,boundary>Math.floor(limit*0.6)?boundary+1:limit).trim();
 }
-export function clean(text:string,limit=1199){
-  const safe=redact(text)
+function sanitize(text:string){
+  return redact(text)
     .replace(/https?:\/\/\S+/gi,'')
     .replace(/^#{1,6}\s+/gm,'')
     .replace(/^>\s?/gm,'')
     .replace(/[{}\[\]`*|]/g,'')
-    .replace(/[\u0000-\u0008\u000b-\u001f]/g,' ')
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ')
     .replace(/[ \t]+/g,' ')
     .replace(/\n{3,}/g,'\n\n')
     .trim();
-  return clip(safe,limit);
+}
+export function clean(text:string,limit=1199){
+  return clip(sanitize(text),limit);
+}
+function splitLong(text:string,limit:number){
+  const chunks:string[]=[];
+  let rest=text.trim();
+  while(rest.length>limit){
+    const cut=rest.slice(0,limit);
+    let boundary=Math.max(cut.lastIndexOf('\n'),cut.lastIndexOf('. '),cut.lastIndexOf('! '),cut.lastIndexOf('? '),cut.lastIndexOf('; '),cut.lastIndexOf(' '));
+    if(boundary<Math.floor(limit*0.45))boundary=limit-1;
+    const piece=rest.slice(0,boundary+1).trim();
+    if(piece)chunks.push(piece);
+    rest=rest.slice(boundary+1).trim();
+  }
+  if(rest)chunks.push(rest);
+  return chunks;
 }
 export async function analyze(model:LanguageModel,task:string,evidence:unknown,signal:AbortSignal){
   const {text}=await generateText({model,system,prompt:`${task}\nEvidence:\n${JSON.stringify(evidence).slice(0,28000)}`,abortSignal:signal,maxRetries:0,maxOutputTokens:1200});
@@ -63,20 +79,22 @@ export async function chat(model:LanguageModel,message:string,signal:AbortSignal
   return clean(text,600)||'I could not answer that.';
 }
 export function replyParts(text:string){
-  const safe=clean(text,1199);
+  const safe=sanitize(text);
   const lines=safe.split(/\n+/).map(line=>line.trim()).filter(Boolean);
   if(!lines.length)return [];
+  let parts:string[];
   const bullets=lines.filter(line=>line.startsWith('• ')||line.startsWith('- '));
   if(bullets.length>=2){
     const header=lines.find(line=>!line.startsWith('• ')&&!line.startsWith('- ')&&!/^(?:try|reply|next)\b/i.test(line));
     if(header)bullets[0]=`${header}\n${bullets[0]}`;
-    return bullets.map(part=>clean(part,1199));
+    parts=bullets;
+  }else{
+    const numbered=lines.filter(line=>/^\d+[.)]\s/.test(line));
+    if(numbered.length>=2){
+      const intro=lines.find(line=>!/^\d+[.)]\s/.test(line));
+      if(intro)numbered[0]=`${intro}\n${numbered[0]}`;
+      parts=numbered;
+    }else parts=[safe];
   }
-  const numbered=lines.filter(line=>/^\d+[.)]\s/.test(line));
-  if(numbered.length>=2){
-    const intro=lines.find(line=>!/^\d+[.)]\s/.test(line));
-    if(intro)numbered[0]=`${intro}\n${numbered[0]}`;
-    return numbered.map(part=>clean(part,1199));
-  }
-  return [safe];
+  return parts.flatMap(part=>splitLong(clean(part,20000),1199)).filter(Boolean);
 }

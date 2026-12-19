@@ -5,6 +5,7 @@ import { Monid } from './monid';
 import { createAgentLoop } from './server';
 import { clean, replyParts } from './prompts';
 import { redact } from './utils/logger';
+import { logReason } from './utils/errors';
 
 const apiBase = 'https://onkeiki.com/api/v1';
 const messageSchema = z.object({
@@ -66,7 +67,7 @@ async function handleTurn(turn: Turn, run: ReturnType<typeof createAgentLoop>) {
       } catch (error) {
         lastError = error;
         if (attempt === 2) throw error;
-        await Bun.sleep(400 * (attempt + 1));
+        await Bun.sleep(Math.min(1200, 300 * 2 ** attempt) + Math.floor(Math.random() * 150));
         continue;
       }
       await response.body?.cancel();
@@ -79,7 +80,7 @@ async function handleTurn(turn: Turn, run: ReturnType<typeof createAgentLoop>) {
       if (status < 500 && status !== 429) throw lastError;
       if (attempt === 2) throw lastError;
       const retryAfter = Number(response.headers.get('retry-after') ?? '0');
-      const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 5) * 1000 : 400 * (attempt + 1);
+      const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 5) * 1000 : Math.min(1200, 300 * 2 ** attempt) + Math.floor(Math.random() * 150);
       await Bun.sleep(wait);
     }
     throw lastError instanceof Error ? lastError : Error('Keiki stream failed');
@@ -131,25 +132,33 @@ async function main() {
   catch (error) { console.error(redact(error instanceof Error ? error.message : 'Keiki ping failed')); process.exit(1); }
   const db = new Store(c.DB_PATH);
   const run = createAgentLoop(c, db, new Monid(c.ALLOW_PAID_RUNS, c.ALLOW_MONITORS));
+  const stop = new AbortController();
+  let stopping = false;
+  const shutdown = () => { stopping = true; stop.abort(); };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
   console.log('[keiki] inbox connected. Listening for messages.');
+  let failures = 0;
   try {
-    for (;;) {
+    while (!stopping) {
       try {
         const response = await fetch(`${apiBase}/harness/inbox/next?wait=25`, {
           headers: { Authorization: `Bearer ${key}` },
           redirect: 'error',
-          signal: AbortSignal.timeout(35000),
+          signal: AbortSignal.any([stop.signal, AbortSignal.timeout(35000)]),
         });
         if (response.status === 401 || response.status === 403) {
-          console.error(`[keiki] polling rejected (${response.status}). Check KEIKI_API_KEY.`);
+          console.error(`[keiki] Keiki rejected the polling request (${response.status}). Check KEIKI_API_KEY.`);
           process.exitCode = 1;
           return;
         }
         if (!response.ok) {
-          console.error(`[keiki] poll failed (${response.status}). Retrying.`);
-          await Bun.sleep(1000);
+          failures++;
+          console.error(`[keiki] Polling failed (${response.status}). Retrying.`);
+          await Bun.sleep(Math.min(5000, 500 * 2 ** Math.min(failures, 4)) + Math.floor(Math.random() * 200));
           continue;
         }
+        failures = 0;
         const inbox = inboxSchema.parse(await response.json());
         if (!inbox.turn) {
           if (inbox.event) console.log('[keiki] reaction event received');
@@ -158,11 +167,15 @@ async function main() {
         }
         await handleTurn(inbox.turn, run);
       } catch (error) {
-        console.error(`[keiki] connection error: ${redact(error instanceof Error ? error.name : 'connection error')}. Retrying.`);
-        await Bun.sleep(1000);
+        if (stopping) break;
+        failures++;
+        console.error(`[keiki] Connection issue: ${logReason(error)} Retrying.`);
+        await Bun.sleep(Math.min(5000, 500 * 2 ** Math.min(failures, 4)) + Math.floor(Math.random() * 200));
       }
     }
   } finally {
+    process.off('SIGINT', shutdown);
+    process.off('SIGTERM', shutdown);
     db.close();
   }
 }

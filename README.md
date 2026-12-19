@@ -137,8 +137,11 @@ cp .env.example .env
 Add these to `.env`:
 
 - `MONID_API_KEY`
-- `KEIKI_API_KEY`
+- `KEIKI_API_KEY` (or `KEIKI_SIGNING_SECRET` for webhook mode)
 - `NVIDIA_API_KEY` or `LLM_API_KEY`
+- `PUBLIC_URL` for daily monitors and alerts
+- `FIRECRAWL_WEBHOOK_SECRET` is optional. If you set it, send it as the `x-webhook-secret` header.
+- `ALLOW_PAID_RUNS` and `ALLOW_MONITORS` default to `true` for the demo.
 
 Then run:
 
@@ -167,7 +170,7 @@ bun run smoke
 bun run audit:live
 ```
 
-Current result: typecheck passes, 29 tests pass, smoke passes, and the live schema audit passes 12 checks.
+Current result: typecheck passes, 40 tests pass, smoke passes, and the live schema audit passes 12 checks.
 
 ## Safety and data
 
