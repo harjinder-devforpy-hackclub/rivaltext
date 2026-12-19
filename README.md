@@ -28,7 +28,7 @@
 
 ## Watch the Demo
 
-[▶ Watch the Demo](https://x.com) · [Open the Live War-Room](http://127.0.0.1:3000/)
+[▶ Watch the Demo Video on X](https://x.com/HarrjinderSi/status/2134339969259037053) · [Open the Live War-Room](http://127.0.0.1:3000/)
 
 ![Vercel battlecard](docs/img/01_hero_vercel_battlecard_4k.png)
 
