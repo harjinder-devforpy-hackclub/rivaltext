@@ -2,7 +2,7 @@ import {test,expect} from 'bun:test';
 import {createKeikiHandler} from '@onkeiki/ai-sdk';
 import {routes} from '../src/server';
 import {Store} from '../src/db';
-import {firecrawl,parseHint,verifiedReason} from '../src/webhooks/firecrawl';
+import {firecrawl,parseHint,verifiedReason,startWatchPoller} from '../src/webhooks/firecrawl';
 import {Monid} from '../src/monid';
 import {creation,monitor} from '../src/tools/monitor';
 
@@ -97,6 +97,40 @@ test('unknown domain release is handled cleanly',async()=>{
     const answer=await monitor(api,db,'user','unknown.com','release','https://example.com',AbortSignal.timeout(1000));
     expect(answer).toBe('No watch for unknown.com.');
   }finally{db.close()}
+});
+test('watch poller sends one alert for a meaningful change and skips playground chats',async()=>{
+  const db=new Store(':memory:');
+  const originalFetch=globalThis.fetch;
+  try{
+    db.begin('user','turn');db.watch('user',monitorId,'klaviyo.com','price');
+    const playgroundId=crypto.randomUUID();
+    db.begin('mcp:playground:x','turn');db.watch('mcp:playground:x',playgroundId,'vercel.com','price');
+    const calls:{name:string;monitorId?:string}[]=[];
+    const api={run:async(name:string,input:{pathParams?:{monitorId?:string}})=>{
+      calls.push({name,monitorId:input.pathParams?.monitorId});
+      const output=name==='checks'
+        ? {success:true,data:[{id:checkId,monitorId,status:'completed',summary:{changed:1}}]}
+        : {success:true,data:{id:checkId,monitorId,status:'completed',summary:{changed:1},pages:[{url:'https://klaviyo.com/pricing',status:'changed',judgment:{meaningful:true,reason:'Free tier cut'}}]}};
+      return {output,receipt:{provider:'firecrawl',runId:'r',cost:0,http:200,status:'COMPLETED'}};
+    }} as unknown as Monid;
+    const sent:string[]=[];
+    globalThis.fetch=(async(url:string|URL|Request,init?:RequestInit)=>{
+      if(!String(url).includes('onkeiki'))throw Error('unexpected fetch');
+      sent.push(String(init?.body));
+      return new Response(null,{status:200});
+    }) as typeof fetch;
+    const stop=startWatchPoller(api,db,'key',60_000);
+    try{
+      for(let i=0;i<100&&!db.seen(monitorId,checkId);i++)await Bun.sleep(20);
+      expect(db.seen(monitorId,checkId)).toBe(true);
+      expect(sent.length).toBe(1);
+      expect(sent[0]).toContain('RIVAL ALERT · klaviyo.com');
+      expect(sent[0]).toContain('Free tier cut');
+      expect(calls.some(c=>c.monitorId===playgroundId)).toBe(false);
+    }finally{stop();}
+  }finally{
+    globalThis.fetch=originalFetch;db.close();
+  }
 });
 test('non-active monitor is released if creation is not usable',async()=>{
   const db=new Store(':memory:');
