@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Tests%20Passing-66-brightgreen?style=flat-square" alt="Tests Passing: 66">
+  <img src="https://img.shields.io/badge/Tests%20Passing-67-brightgreen?style=flat-square" alt="Tests Passing: 67">
   <img src="https://img.shields.io/badge/Keiki-iMessage-ff69b4?style=flat-square" alt="Keiki iMessage">
   <img src="https://img.shields.io/badge/Monid-API-6d28d9?style=flat-square" alt="Monid API">
   <img src="https://img.shields.io/badge/Bun-TypeScript-f9f1e0?style=flat-square&logo=bun&logoColor=black" alt="Bun + TypeScript">
@@ -222,7 +222,7 @@ bun run smoke
 bun run audit:live
 ```
 
-Current result: typecheck passes, **66 tests pass**, smoke passes, and the live schema audit passes **13 checks**.
+Current result: typecheck passes, **67 tests pass**, smoke passes, and the live schema audit passes **13 checks**.
 
 ---
 

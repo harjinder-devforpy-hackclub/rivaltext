@@ -148,6 +148,7 @@ function buildTurns(db?: Store): TurnTrace[] {
     const rawDomain = turnRow.domain ?? requests.find(item => item.domain)?.domain ?? null;
     const validDomain = reportableDomain(rawDomain);
     const vulnerability = validDomain ? vulnerabilityForDomain(db, validDomain) : null;
+    const reportable = validDomain && db?.latestAny(validDomain) ? validDomain : null;
     const requestCost = requests.reduce((sum, item) => sum + Math.max(0, item.cost_micro_usd), 0);
     const costMicroUsd = Math.max(Math.max(0, turnRow.cost_micro_usd), requestCost);
     const status = turnRow.status === 'running' ? 'running' : turnRow.status === 'error' ? 'error' : 'completed';
@@ -162,8 +163,8 @@ function buildTurns(db?: Store): TurnTrace[] {
       cost_micro_usd: costMicroUsd,
       cost_usd: formatUsd4(costMicroUsd),
       domain: escapeTelemetry(rawDomain ?? ''),
-      report_path: validDomain ? escapeHtml(`/report/${encodeURIComponent(validDomain)}`) : '',
-      csv_path: validDomain ? escapeHtml(`/report/${encodeURIComponent(validDomain)}.csv`) : '',
+      report_path: reportable ? escapeHtml(`/report/${encodeURIComponent(reportable)}`) : '',
+      csv_path: reportable ? escapeHtml(`/report/${encodeURIComponent(reportable)}.csv`) : '',
       vulnerability,
       requests: requests.map(requestTrace),
     });
@@ -245,12 +246,12 @@ function requestRowHtml(request: RequestTrace) {
     : request.status === 'error'
       ? `<span class="err-pill">error</span>${request.latency_ms ? `<span class="req-latency"> · ${request.latency_ms}ms</span>` : ''}`
       : `<span class="req-status">${request.http_status ?? 200} · ${request.latency_ms}ms</span>`;
-  return `<div class="request-row" data-request-id="${request.id}"><span class="req-logo">${logoSvgHtml(request.platform)}</span><div class="req-label"><span class="req-platform">${request.platform}</span>${request.endpoint ? `<span class="req-dot"> · </span><span class="req-endpoint">${request.endpoint}</span>` : ''}</div><div class="req-meta">${statusHtml}</div><span class="price${request.cost_micro_usd === 0 ? ' free' : ''}">${request.price_tag}</span></div>`;
+  return `<div class="request-row" data-request-id="${request.id}" data-key="${request.status}|${request.latency_ms}|${request.http_status}|${request.price_tag}"><span class="req-logo">${logoSvgHtml(request.platform)}</span><div class="req-label"><span class="req-platform">${request.platform}</span>${request.endpoint ? `<span class="req-dot"> · </span><span class="req-endpoint">${request.endpoint}</span>` : ''}</div><div class="req-meta">${statusHtml}</div><span class="price${request.cost_micro_usd === 0 ? ' free' : ''}">${request.price_tag}</span></div>`;
 }
 
 function turnCardHtml(turn: TurnTrace) {
   const channelLabel = turn.channel === 'Keiki' ? 'iMessage · Keiki' : turn.channel;
-  const statusLabel = turn.status === 'running' ? 'Running' : turn.status === 'error' ? 'Error' : 'Completed';
+  const statusLabel = turn.status === 'running' ? 'Running' : turn.status === 'error' ? 'Error' : 'Completed ✓';
   const statusClass = turn.status === 'running' ? 'running' : turn.status === 'error' ? 'error' : 'completed';
   const badge = turn.status === 'running'
     ? `<span class="turn-badge running"><span class="badge-dot"></span>${statusLabel}</span>`
@@ -262,7 +263,7 @@ function turnCardHtml(turn: TurnTrace) {
     ? `<span class="receipt-item">Vulnerability: <b class="tabular">${turn.vulnerability.score}/100</b></span>`
     : '';
   const links = `${turn.report_path ? `<a class="receipt-link" href="${turn.report_path}">Open Report →</a>` : ''}${turn.csv_path ? `<a class="receipt-link" href="${turn.csv_path}">CSV</a>` : ''}`;
-  return `<article class="turn-card" data-turn-id="${turn.id}"><div class="turn-head"><span class="bubble-icon">${logoSvgHtml('Keiki')}</span><div class="turn-title"><div class="turn-kicker"><span class="inbound-label">INBOUND</span><span class="channel-tag">${channelLabel}</span><span class="turn-time">${turn.created}</span></div><div class="turn-message">${turn.message || '(no message)'}</div></div>${badge}</div><div class="trace-list">${requests}</div><div class="receipt-strip"><span class="receipt-item">Turn Total: <b class="tabular">${turn.cost_usd}</b></span>${vulnerability}${links}</div></article>`;
+  return `<article class="turn-card" data-turn-id="${turn.id}" data-status="${turn.status}"><div class="turn-head"><span class="bubble-icon">${logoSvgHtml('Keiki')}</span><div class="turn-title"><div class="turn-kicker"><span class="inbound-label">INBOUND</span><span class="channel-tag">${channelLabel}</span><span class="turn-time">${turn.created}</span></div><div class="turn-message">${turn.message || '(no message)'}</div></div>${badge}</div><div class="trace-list">${requests}</div><div class="receipt-strip"><span class="receipt-item">Turn Total: <b class="tabular turn-total">${turn.cost_usd}</b></span>${vulnerability}${links}</div></article>`;
 }
 
 function scoreClass(score: number) {
@@ -293,14 +294,21 @@ h1,h2,h3{letter-spacing:-.025em;font-weight:600;margin:0}
 .shell{max-width:1240px;margin:0 auto;padding:28px 24px 64px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
 @media(max-width:960px){.layout{grid-template-columns:1fr}.sidebar{order:2}}
+.layout.solo{grid-template-columns:minmax(0,860px);justify-content:center}
 .section-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;margin-bottom:14px}
 .section-head h1{font-size:22px;line-height:1.2}
 .section-sub{margin:4px 0 0;color:var(--secondary);font-size:12.5px}
 .updated{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .trace-cards{display:flex;flex-direction:column;gap:14px}
 .turn-card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
-.fade-in{animation:fadeIn .28s ease-out both}
-@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.turn-card.enter{animation:inboundIn 350ms cubic-bezier(0.16,1,0.3,1) both}
+@keyframes inboundIn{from{opacity:0;transform:translateY(-16px)}to{opacity:1;transform:translateY(0)}}
+.request-row.enter{animation:rowIn 350ms cubic-bezier(0.16,1,0.3,1) both}
+@keyframes rowIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+.turn-card.done{border-color:#34D399;animation:doneGlow 1.6s ease-out}
+@keyframes doneGlow{0%{box-shadow:0 0 0 3px rgba(5,150,105,.35)}100%{box-shadow:0 0 0 0 rgba(5,150,105,0)}}
+.toast{position:fixed;top:16px;right:16px;z-index:10;background:var(--green);color:#FFFFFF;border-radius:999px;padding:8px 14px;font-size:12.5px;font-weight:500;box-shadow:0 4px 12px rgba(17,24,39,.15);opacity:0;transform:translateY(-8px);transition:opacity .35s ease,transform .35s ease;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
 .turn-head{display:flex;align-items:flex-start;gap:12px;padding:18px 20px 14px}
 .bubble-icon{flex:0 0 auto;width:34px;height:34px;border-radius:10px;background:var(--blue-wash);color:var(--blue);display:grid;place-items:center}
 .bubble-icon .logo{width:19px;height:19px}
@@ -377,6 +385,9 @@ const script = `
   var free=document.getElementById('kpi-free');
   if(!cards)return;
   var seen=new Set();
+  var known={};
+  var toastTimer=null;
+  var watchBaseline=Number(document.body.getAttribute('data-watches')||0);
   var firstRender=true;
   var NS='http://www.w3.org/2000/svg';
   function el(tag,className,text){
@@ -410,11 +421,13 @@ const script = `
     return svg;
   }
   function markFade(node,key){
-    if(!firstRender&&key&&!seen.has(key))node.classList.add('fade-in');
+    if(!firstRender&&key&&!seen.has(key))node.classList.add('enter');
     if(key)seen.add(key);
   }
   function requestRow(req){
     var row=el('div','request-row');
+    row.setAttribute('data-request-id',String(req.id));
+    row.setAttribute('data-key',reqKey(req));
     markFade(row,'req-'+req.id);
     var icon=el('span','req-logo');
     icon.appendChild(logoSvg(req.platform));
@@ -442,6 +455,7 @@ const script = `
   function turnCard(turn){
     var card=el('article','turn-card');
     card.setAttribute('data-turn-id',String(turn.id||''));
+    card.setAttribute('data-status',turn.status);
     markFade(card,'turn-'+turn.id);
     var head=el('div','turn-head');
     var bubble=el('span','bubble-icon');
@@ -462,7 +476,7 @@ const script = `
     }else if(turn.status==='error'){
       badge.textContent='Error';
     }else{
-      badge.textContent='Completed';
+      badge.textContent='Completed ✓';
     }
     head.appendChild(badge);
     card.appendChild(head);
@@ -477,7 +491,7 @@ const script = `
     var foot=el('div','receipt-strip');
     var total=el('span','receipt-item');
     total.appendChild(document.createTextNode('Turn Total: '));
-    total.appendChild(el('b','tabular',turn.cost_usd||'$0.0000'));
+    total.appendChild(el('b','tabular turn-total',turn.cost_usd||'$0.0000'));
     foot.appendChild(total);
     if(turn.vulnerability&&typeof turn.vulnerability.score==='number'){
       var vuln=el('span','receipt-item');
@@ -498,21 +512,96 @@ const script = `
     card.appendChild(foot);
     return card;
   }
-  function renderTurns(turns){
+  function reqKey(req){return [req.status,req.latency_ms,req.http_status,req.price_tag].join('|');}
+  function adoptCard(card){
+    var requests={};
+    card.querySelectorAll('.request-row[data-request-id]').forEach(function(row){
+      requests[row.getAttribute('data-request-id')]={row:row,meta:row.querySelector('.req-meta'),price:row.querySelector('.price'),key:row.getAttribute('data-key')};
+    });
+    return {card:card,badge:card.querySelector('.turn-badge'),total:card.querySelector('.turn-total'),trace:card.querySelector('.trace-list'),status:card.getAttribute('data-status'),requests:requests};
+  }
+  function setBadge(st,status){
+    st.status=status;
+    st.badge.className='turn-badge '+(status==='running'?'running':status==='error'?'error':'completed');
+    st.badge.textContent='';
+    if(status==='running'){st.badge.appendChild(el('span','badge-dot'));st.badge.appendChild(document.createTextNode('Running'));}
+    else st.badge.textContent=status==='error'?'Error':'Completed ✓';
+  }
+  function fillRequest(entry,req){
+    var key=reqKey(req);
+    if(entry.key===key)return;
+    entry.key=key;
+    entry.row.setAttribute('data-key',key);
+    entry.price.textContent=req.price_tag||'$0.00';
+    entry.price.className='price'+(req.cost_micro_usd===0?' free':'');
+    entry.meta.textContent='';
+    if(req.status==='running'){entry.meta.appendChild(el('span','req-status running','running…'));}
+    else if(req.status==='error'){entry.meta.appendChild(el('span','err-pill','error'));if(req.latency_ms)entry.meta.appendChild(el('span','req-latency',' · '+req.latency_ms+'ms'));}
+    else entry.meta.appendChild(el('span','req-status',(req.http_status||200)+' · '+(req.latency_ms||0)+'ms'));
+  }
+  function toast(text){
+    var node=document.getElementById('toast');
+    if(!node)return;
+    node.textContent=text;
+    node.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){node.classList.remove('show');},3500);
+  }
+  function applyTurns(turns){
     var list=Array.isArray(turns)?turns:[];
-    cards.replaceChildren();
+    if(firstRender){
+      cards.querySelectorAll('.turn-card[data-turn-id]').forEach(function(card){known[card.getAttribute('data-turn-id')]=adoptCard(card);});
+    }
+    var placeholder=cards.querySelector('.empty-card');
+    if(list.length&&placeholder)placeholder.remove();
     if(!list.length){
-      cards.appendChild(el('div','empty-card','No inbound messages yet. Send an iMessage or run a tool to see the live trace.'));
+      if(!Object.keys(known).length&&!cards.querySelector('.empty-card'))cards.appendChild(el('div','empty-card','No inbound messages yet. Send an iMessage or run a tool to see the live trace.'));
       return;
     }
-    list.forEach(function(turn){cards.appendChild(turnCard(turn));});
+    var present={};
+    list.forEach(function(turn){present[String(turn.id)]=true;});
+    Object.keys(known).forEach(function(key){
+      if(!present[key]){known[key].card.remove();delete known[key];}
+    });
+    for(var i=list.length-1;i>=0;i--){
+      var turn=list[i];
+      var key=String(turn.id);
+      var st=known[key];
+      if(!st){
+        var card=turnCard(turn);
+        st=adoptCard(card);
+        known[key]=st;
+        cards.insertBefore(card,cards.firstChild);
+        if(!firstRender)window.scrollTo({top:0,behavior:'smooth'});
+      }
+      if(st.status!==turn.status){
+        var wasRunning=st.status==='running';
+        setBadge(st,turn.status);
+        if(wasRunning&&turn.status==='completed'){
+          st.card.classList.add('done');
+          toast('Inbound completed · '+(turn.cost_micro_usd>0?turn.cost_usd:'$0.00 FREE'));
+        }
+      }
+      if(st.total)st.total.textContent=turn.cost_usd||'$0.0000';
+      (Array.isArray(turn.requests)?turn.requests:[]).forEach(function(req){
+        var entry=st.requests[String(req.id)];
+        if(entry){fillRequest(entry,req);return;}
+        var empty=st.trace.querySelector('.trace-empty');
+        if(empty)empty.remove();
+        var row=requestRow(req);
+        st.trace.appendChild(row);
+        st.requests[String(req.id)]={row:row,meta:row.querySelector('.req-meta'),price:row.querySelector('.price'),key:reqKey(req)};
+        if(!firstRender)row.scrollIntoView({behavior:'smooth',block:'nearest'});
+      });
+    }
   }
   async function refresh(){
     try{
       var response=await fetch('/api/telemetry',{cache:'no-store'});
       if(!response.ok)throw new Error('unavailable');
       var data=await response.json();
-      renderTurns(data.turns||[]);
+      if(data.stats&&data.stats.active_pricing_watches!==watchBaseline){location.reload();return;}
+      applyTurns(data.turns||[]);
       firstRender=false;
       if(data.stats){
         if(spend)spend.textContent=data.stats.total_spend_display||data.stats.total_spend_usd||'$0.0000';
@@ -531,37 +620,34 @@ const script = `
 export function dashboardResponse(db?: Store) {
   const stats = statsFor(db);
   const turns = buildTurns(db);
-  const snapshots = db?.latestPerDomain() ?? [];
   const watches = db?.allWatches() ?? [];
   const watchMap = new Map<string, 'active' | 'paused'>();
   for (const watch of watches) {
     if (watch.status === 'active') watchMap.set(watch.domain, 'active');
     else if (watch.status === 'paused' && !watchMap.has(watch.domain)) watchMap.set(watch.domain, 'paused');
   }
-  const domains = snapshots.map(snapshot => snapshot.domain);
-  const indexCards = snapshots.map(snapshot => {
+  const watchedDomains = [...watchMap.entries()].filter(([, state]) => state === 'active').map(([domain]) => domain);
+  const indexCards = watchedDomains.map(watchedDomain => {
+    const snapshot = db?.latestAny(watchedDomain) ?? null;
+    if (!snapshot) return `<article class="index-item"><div class="index-top"><span class="index-domain">${escapeHtml(watchedDomain)}</span><span class="watch-badge active">Active watch</span></div><p class="index-summary">Not checked yet.</p></article>`;
     const facts = snapshotFacts(snapshot);
     const vulnerability = vulnerabilityFor(facts);
     const watch = watchMap.get(snapshot.domain);
     const badge = watch === 'active' ? 'Active watch' : watch === 'paused' ? 'Paused watch' : 'No watch';
-    const other = domains.find(domain => domain !== snapshot.domain);
-    const compare = other
-      ? `<a class="pill-btn" href="/compare/${encodeURIComponent(snapshot.domain)}/${encodeURIComponent(other)}">Compare</a>`
-      : '';
     const domain = escapeHtml(snapshot.domain);
     const href = escapeHtml(encodeURIComponent(snapshot.domain));
-    return `<article class="index-item"><div class="index-top"><a class="index-domain" href="/report/${href}">${domain}</a><span class="watch-badge ${watch ?? 'none'}">${badge}</span></div><p class="index-summary">${escapeHtml(oneLineSummary(snapshot))}</p><div class="score-top"><span class="score-label">${escapeHtml(vulnerability.label)}</span><span class="score-caption">Vulnerability Score</span></div><div class="bar" role="img" aria-label="Vulnerability score ${vulnerability.score} out of 100"><div class="bar-fill ${scoreClass(vulnerability.score)}" style="width:${vulnerability.score}%"></div></div><div class="index-links"><a class="pill-btn primary" href="/report/${href}">Report</a><a class="pill-btn" href="/report/${href}.csv">CSV</a>${compare}</div></article>`;
+    return `<article class="index-item"><div class="index-top"><a class="index-domain" href="/report/${href}">${domain}</a><span class="watch-badge ${watch ?? 'none'}">${badge}</span></div><p class="index-summary">${escapeHtml(oneLineSummary(snapshot))}</p><div class="score-top"><span class="score-label">${escapeHtml(vulnerability.label)}</span><span class="score-caption">Vulnerability Score</span></div><div class="bar" role="img" aria-label="Vulnerability score ${vulnerability.score} out of 100"><div class="bar-fill ${scoreClass(vulnerability.score)}" style="width:${vulnerability.score}%"></div></div><div class="index-links"><a class="pill-btn primary" href="/report/${href}">Open Report</a><a class="pill-btn" href="/report/${href}.csv">CSV</a></div></article>`;
   }).join('');
   const initialCards = turns.length
     ? turns.map(turnCardHtml).join('')
     : '<div class="empty-card">No inbound messages yet. Send an iMessage or run a tool to see the live trace.</div>';
-  const sidebarIndex = indexCards || '<p class="index-summary" style="margin-top:12px">No competitors tracked yet. Text a domain in iMessage to build the first battlecard.</p>';
   const body = `
 ${sprite}
 <header class="topstrip"><div class="strip-inner"><div class="strip-left"><a class="wordmark" href="/">RivalText</a><span class="live-pill"><span class="live-dot"></span>Live · Keiki + Monid</span><span class="saas-badge">Killed ~$778/mo SaaS</span></div><div class="strip-metrics" aria-label="Key metrics"><span class="metric">Total Spend (<b id="kpi-spend">${escapeHtml(stats.total_spend_display)}</b>)</span><span class="metric-sep">·</span><span class="metric">Free/Cached Calls <b id="kpi-free">${stats.free_cached_calls}</b></span><span class="metric-sep">·</span><span class="metric">SaaS Replaced ($778/mo)</span></div></div></header>
-<main class="shell"><div class="layout"><section class="trace-column" aria-label="Live request trace"><div class="section-head"><div><h1>Live request trace</h1><p class="section-sub">Live Telemetry Feed · inbound Keiki messages and every Monid request, streamed as they run.</p></div><span class="updated" id="trace-updated">Updated just now</span></div><div class="trace-cards" id="trace-cards">${initialCards}</div></section><aside class="sidebar" aria-label="Competitor index"><div class="sidebar-head"><h2>Tracked Competitors</h2><span class="small">${snapshots.length} saved</span></div><p class="index-meta">Competitors Tracked ${stats.competitors_tracked} · Active Pricing Watches ${stats.active_pricing_watches} · Total Cost Saved ${escapeHtml(stats.total_cost_saved_percent)}</p>${sidebarIndex}<div class="sidebar-foot"><span>SQLite-backed · secrets redacted</span><span><a href="/health">/health</a> · <a href="/api/telemetry">/api/telemetry</a></span></div></aside></div></main>
+<main class="shell"><div class="layout${watchedDomains.length ? '' : ' solo'}"><section class="trace-column" aria-label="Live request trace"><div class="section-head"><div><h1>Live request trace</h1><p class="section-sub">Live Telemetry Feed · inbound Keiki messages and every Monid request, streamed as they run.</p></div><span class="updated" id="trace-updated">Updated just now</span></div><div class="trace-cards" id="trace-cards">${initialCards}</div></section>${watchedDomains.length ? `<aside class="sidebar" aria-label="Watched competitors"><div class="sidebar-head"><h2>Watched Competitors</h2><span class="small">${watchedDomains.length} active</span></div><p class="index-meta">Active Pricing Watches ${stats.active_pricing_watches}</p>${indexCards}<div class="sidebar-foot"><span>SQLite-backed · secrets redacted</span><span><a href="/health">/health</a> · <a href="/api/telemetry">/api/telemetry</a></span></div></aside>` : ''}</div></main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script>${script}</script>`;
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f172a'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='20' font-weight='700' text-anchor='middle' fill='white'%3ER%3C/text%3E%3C/svg%3E"><title>RivalText · Live request trace</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"><style>${style}</style></head><body>${body}</body></html>`, {
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f172a'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='20' font-weight='700' text-anchor='middle' fill='white'%3ER%3C/text%3E%3C/svg%3E"><title>RivalText · Live request trace</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"><style>${style}</style></head><body data-watches="${stats.active_pricing_watches}">${body}</body></html>`, {
     status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'" },
   });

@@ -57,11 +57,11 @@ test('Mission-Control dashboard and telemetry API show KPIs, cards, redaction, X
     expect(home.status).toBe(200);
     expect(home.headers.get('content-type')).toContain('text/html');
     const html = await home.text();
-    for (const text of ['Total Spend (', '$0.0325', 'Free/Cached Calls', 'SaaS Replaced ($778/mo)', 'Killed ~$778/mo SaaS', 'Live · Keiki + Monid', 'Competitors Tracked 2', 'Active Pricing Watches 1', 'Total Cost Saved', 'Live request trace', 'Tracked Competitors', 'Vulnerability Score', 'Active watch', '75/100 · High Poach Opportunity', '/report/stripe.com.csv', '/compare/']) {
+    for (const text of ['Total Spend (', '$0.0325', 'Free/Cached Calls', 'SaaS Replaced ($778/mo)', 'Killed ~$778/mo SaaS', 'Live · Keiki + Monid', 'Active Pricing Watches 1', 'Live request trace', 'Watched Competitors', 'Vulnerability Score', 'Active watch', '75/100 · High Poach Opportunity', 'Open Report', '/report/stripe.com.csv']) {
       expect(html).toContain(text);
     }
-    expect(html).not.toContain('<script>alert("linear")');
-    expect(html).toContain('&lt;script&gt;alert(&quot;linear&quot;)&lt;/script&gt;');
+    expect(html).not.toContain('Tracked Competitors');
+    expect(html).not.toContain('/compare/');
     expect(html).not.toContain('<script>alert(1)');
 
     const telemetry = await app.request('/api/telemetry');
@@ -216,5 +216,20 @@ test('report and compare pages show vulnerability score, Export PDF button, prin
     expect(compare).toContain('@media print');
     const csv = await (await app.request('/report/example.com.csv')).text();
     expect(csv).toContain('"vulnerability_score","vulnerability_label"');
+  } finally { db.close(); }
+});
+
+test('dashboard hides the sidebar and shows no Compare button when nothing is watched', async () => {
+  const db = new Store(':memory:');
+  try {
+    db.begin('chat', 'seed');
+    db.save('chat', 'stripe.com', 'STRIPE.COM — quick read', 0, [], { summary: 'Stripe builds payments.', pricing: 'Enterprise custom.' });
+    const app = routes(async () => new Response('no', { status: 503 }), async () => new Response(null, { status: 204 }), db);
+    const html = await (await app.request('/')).text();
+    expect(html).not.toContain('Watched Competitors');
+    expect(html).not.toContain('class="sidebar"');
+    expect(html).not.toContain('Compare');
+    expect(html).toContain('class="layout solo"');
+    expect(html).toContain('data-watches="0"');
   } finally { db.close(); }
 });
