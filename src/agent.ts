@@ -327,13 +327,12 @@ function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortS
       },
     }),
     watch_domain: tool({
-      description: 'Create a daily pricing-page monitor for a competitor and save it. Use when the user asks to watch, monitor, track, or alert them about a competitor. Requires PUBLIC_URL and ALLOW_MONITORS. Accepts a domain or company name.',
+      description: 'Create a daily pricing-page monitor for a competitor and save it. Use when the user asks to watch, monitor, track, or alert them about a competitor. Requires ALLOW_MONITORS. Accepts a domain or company name.',
       inputSchema: z.object({
         domain: z.string().describe('Public competitor domain or company name'),
       }),
       execute: async ({ domain }) => {
         if (!c.ALLOW_MONITORS) return { error: 'Daily monitors are off. Set ALLOW_MONITORS=true in .env to enable them.' };
-        if (!c.PUBLIC_URL) return { error: 'PUBLIC_URL is not set in .env, so alerts cannot be delivered.' };
         try {
           return { result: await monitor(api, db, chat, await resolveDomain(api, domain, signal), 'watch', c.PUBLIC_URL, signal) };
         } catch (error) {

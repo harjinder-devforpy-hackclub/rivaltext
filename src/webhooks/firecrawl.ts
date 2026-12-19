@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { unwrap, type Monid } from '../monid';
-import type { Store } from '../db';
+import type { Store, Watch } from '../db';
 import { clean } from '../prompts';
 import { push } from '../keiki';
 import { logError } from '../utils/logger';
@@ -23,9 +23,45 @@ export function verifiedReason(raw: unknown, monitorId: string, checkId: string,
 }
 const json = (status: number, error: string) => new Response(JSON.stringify({ error }), { status, headers: { 'Content-Type': 'application/json' } });
 
-export function firecrawl(api: Monid, db: Store, key: string, secret = '') {
+type Outcome = 'busy' | 'quiet' | 'sent';
+
+// Verifies one finished check and sends the Keiki alert if a price or free-tier limit changed.
+// Throws when the alert could not be sent, so the caller can retry.
+function watchDelivery(api: Monid, db: Store, key: string) {
   const busy = new Set<string>();
   const last = new Map<string, number>();
+  return async (watch: Watch, checkId: string): Promise<Outcome> => {
+    const monitorId = watch.id;
+    if (busy.has(monitorId) || Date.now() - (last.get(monitorId) ?? 0) < 2000) return 'busy';
+    busy.add(monitorId); last.set(monitorId, Date.now());
+    let claimed = false;
+    try {
+      const listing = unwrap(await api.run('checks', { pathParams: { monitorId }, queryParams: { limit: 10 } }));
+      const { data } = z.object({ success: z.literal(true), data: z.array(check) }).parse(listing);
+      const found = data.find(c => c.monitorId === monitorId && c.id === checkId);
+      if (!found || found.status !== 'completed' || found.summary.changed === 0) return 'quiet';
+      const verified = unwrap(await api.run('detail', { pathParams: { monitorId, checkId } }));
+      const reason = verifiedReason(verified, monitorId, checkId, watch.domain);
+      if (!reason) return 'quiet';
+      db.recordChange(watch.domain, monitorId, checkId, reason);
+      if (!db.claim(monitorId, checkId)) return 'quiet';
+      claimed = true;
+      const target = watch.chat.startsWith('mcp:') ? watch.chat.slice(4) : watch.chat;
+      const saved = db.latestAny(watch.domain);
+      const counterMove = recommendedCounterMove(watch.domain, reason, saved ? snapshotFacts(saved) : {});
+      await push(key, target, `RIVAL ALERT · ${watch.domain}\n${reason}\nRecommended Counter-Move: ${counterMove}`, `alert-${monitorId}-${checkId}`);
+      db.delivered(monitorId, checkId);
+      claimed = false;
+      return 'sent';
+    } catch (error) {
+      if (claimed) { try { db.release(monitorId, checkId); } catch { /* best effort */ } }
+      throw error;
+    } finally { busy.delete(monitorId); }
+  };
+}
+
+export function firecrawl(api: Monid, db: Store, key: string, secret = '') {
+  const deliver = watchDelivery(api, db, key);
   return async (request: Request) => {
     const quiet = () => new Response(null, { status: 204 });
     if (secret) {
@@ -41,31 +77,48 @@ export function firecrawl(api: Monid, db: Store, key: string, secret = '') {
     const watch = db.active(monitorId);
     if (!watch || db.seen(monitorId, checkId) || watch.last_check_id === checkId) return quiet();
     if (!key || watch.chat === 'local-terminal') return json(503, 'Alert delivery is not configured.');
-    if (busy.has(monitorId) || Date.now() - (last.get(monitorId) ?? 0) < 2000) return new Response(null, { status: 429, headers: { 'Retry-After': '2' } });
-    busy.add(monitorId); last.set(monitorId, Date.now());
-    let claimed = false;
     try {
-      const listing = unwrap(await api.run('checks', { pathParams: { monitorId }, queryParams: { limit: 10 } }));
-      const { data } = z.object({ success: z.literal(true), data: z.array(check) }).parse(listing);
-      const found = data.find(c => c.monitorId === monitorId && c.id === checkId);
-      if (!found || found.status !== 'completed' || found.summary.changed === 0) return quiet();
-      const verified = unwrap(await api.run('detail', { pathParams: { monitorId, checkId } }));
-      const reason = verifiedReason(verified, monitorId, checkId, watch.domain);
-      if (!reason) return quiet();
-      db.recordChange(watch.domain, monitorId, checkId, reason);
-      if (!db.claim(monitorId, checkId)) return quiet();
-      claimed = true;
-      const target = watch.chat.startsWith('mcp:') ? watch.chat.slice(4) : watch.chat;
-      const saved = db.latestAny(watch.domain);
-      const counterMove = recommendedCounterMove(watch.domain, reason, saved ? snapshotFacts(saved) : {});
-      await push(key, target, `RIVAL ALERT · ${watch.domain}\n${reason}\nRecommended Counter-Move: ${counterMove}`, `alert-${monitorId}-${checkId}`);
-      db.delivered(monitorId, checkId);
-      claimed = false;
-      return quiet();
+      const outcome = await deliver(watch, checkId);
+      return outcome === 'busy' ? new Response(null, { status: 429, headers: { 'Retry-After': '2' } }) : quiet();
     } catch (error) {
-      if (claimed) { try { db.release(monitorId, checkId); } catch { /* best effort */ } }
       logError('alert_verification_or_delivery_failed', error);
       return json(503, 'Alert delivery failed. Retry later.');
-    } finally { busy.delete(monitorId); }
+    }
   };
+}
+
+// Local mode: no public webhook is needed. Check each active watch on a timer.
+// Chats from the dashboard playground cannot receive Keiki alerts, so they are skipped.
+export function startWatchPoller(api: Monid, db: Store, key: string, everyMs = 10 * 60 * 1000) {
+  const deliver = watchDelivery(api, db, key);
+  const handled = new Set<string>();
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      for (const watch of db.allWatches()) {
+        if (watch.status !== 'active' || watch.chat === 'local-terminal' || watch.chat.startsWith('mcp:playground:')) continue;
+        try {
+          const listing = unwrap(await api.run('checks', { pathParams: { monitorId: watch.id }, queryParams: { limit: 5 } }));
+          const { data } = z.object({ success: z.literal(true), data: z.array(check) }).parse(listing);
+          for (const found of data) {
+            const id = `${watch.id}:${found.id}`;
+            if (found.status !== 'completed' || found.summary.changed === 0 || handled.has(id) || db.seen(watch.id, found.id)) continue;
+            const current = db.active(watch.id);
+            if (!current) break;
+            const outcome = await deliver(current, found.id);
+            if (outcome !== 'busy') handled.add(id);
+          }
+        } catch (error) {
+          logError('watch_poll_failed', error);
+        }
+      }
+    } finally {
+      running = false;
+    }
+  };
+  void tick();
+  const timer = setInterval(() => void tick(), everyMs);
+  return () => clearInterval(timer);
 }

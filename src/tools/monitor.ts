@@ -1,14 +1,14 @@
 import {z} from 'zod';
 import {unwrap,type Monid} from '../monid';
 import type {Store} from '../db';
-import {normalize, publicHostname} from '../utils/domain';
+import {normalize} from '../utils/domain';
 import {rawError} from '../utils/errors';
 
 export function list(db:Store,chat:string){
   return db.list(chat).map(w=>`${w.domain} · ${w.status} · daily UTC`).join('\n')||'No watches yet.';
 }
 export function creation(domain:string,publicUrl:string,goal:string){
-  return {body:{name:`RivalText ${domain}`.slice(0,256),goal,judgeEnabled:true,schedule:{text:'daily',timezone:'UTC'},targets:[{type:'scrape',urls:[`https://${normalize(domain)}/pricing`],scrapeOptions:{onlyMainContent:true}}],webhook:{url:`${publicUrl}/webhooks/firecrawl`,events:['monitor.check.completed']}}};
+  return {body:{name:`RivalText ${domain}`.slice(0,256),goal,judgeEnabled:true,schedule:{text:'daily',timezone:'UTC'},targets:[{type:'scrape',urls:[`https://${normalize(domain)}/pricing`],scrapeOptions:{onlyMainContent:true}}],...(publicUrl?{webhook:{url:`${publicUrl}/webhooks/firecrawl`,events:['monitor.check.completed']}}:{})}};
 }
 const creating=new Set<string>();
 export async function monitor(api:Monid,db:Store,chat:string,domain:string,action:'watch'|'pause'|'release',publicUrl:string,signal:AbortSignal){
@@ -33,10 +33,6 @@ export async function monitor(api:Monid,db:Store,chat:string,domain:string,actio
     return `${domain} watch ${status}.`;
   }
   if(chat==='local-terminal')return 'Alerts need Keiki. Use iMessage to create a watch.';
-  try {
-    const url=new URL(publicUrl);
-    if(url.protocol!=='https:'||!publicHostname(url.hostname)||url.origin!==publicUrl.replace(/\/$/,''))return 'Add a public HTTPS PUBLIC_URL to .env before creating a watch.';
-  } catch { return 'Add a public HTTPS PUBLIC_URL to .env before creating a watch.'; }
   if(active)return `Already watching ${domain} daily.`;
   if(entries.length)return `Release the paused watch for ${domain} first.`;
   const key=JSON.stringify([chat,domain]);

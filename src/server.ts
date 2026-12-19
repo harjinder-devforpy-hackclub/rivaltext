@@ -10,7 +10,7 @@ import { runAgent } from './agent';
 import type { LanguageModel } from 'ai';
 import { log, logError } from './utils/logger';
 import { userMessage } from './utils/errors';
-import { firecrawl } from './webhooks/firecrawl';
+import { firecrawl, startWatchPoller } from './webhooks/firecrawl';
 import { reportResponse, csvResponse, compareResponse } from './report-page';
 import { dashboardResponse, telemetryResponse } from './dashboard';
 import { pingKeiki, pollKeiki, sleep } from './keiki-poller';
@@ -190,7 +190,7 @@ export function createApp(c: Config) {
     });
     app = routes(handler, hook, db);
   }
-  return { app, run, close: () => db.close() };
+  return { app, run, close: () => db.close(), startWatches: () => startWatchPoller(api, db, c.KEIKI_API_KEY) };
 }
 
 export function appFor(c: Config) {
@@ -208,7 +208,7 @@ if (import.meta.main) {
     console.error(userMessage(error, 'Cannot start RivalText. Check .env and try again.'));
     process.exit(1);
   }
-  const { app, run, close } = created;
+  const { app, run, close, startWatches } = created;
   let server;
   try {
     server = Bun.serve({ hostname: '127.0.0.1', port: c.PORT, fetch: app.fetch, idleTimeout: 60 });
@@ -218,6 +218,7 @@ if (import.meta.main) {
     process.exit(1);
   }
   log('listening');
+  const stopWatches = c.ALLOW_MONITORS && c.KEIKI_API_KEY ? startWatches() : () => {};
   const stop = new AbortController();
   let poller: Promise<unknown> = Promise.resolve();
   if (c.KEIKI_API_KEY) {
@@ -231,6 +232,7 @@ if (import.meta.main) {
     if (shuttingDown) return;
     shuttingDown = true;
     stop.abort();
+    stopWatches();
     try { await server.stop(true); } catch { /* already stopped */ }
     await Promise.race([poller, sleep(5000)]);
     try { close(); } catch { /* already closed */ }
