@@ -17,8 +17,11 @@ Built for the Keiki x Monid "We Kill Hackathon". Powered by **Monid** (`monid.ai
 - **Live Cost Receipt** — every battlecard, comparison, lead radar, and attack pack ends with real Monid spend from SQLite:
   `Cost: $0.0325 via Monid · Killed ~$778/mo stack (Klue + Ahrefs + Brand24 + AdSpy) · Follow-ups: $0.00`
   Cached runs show `$0.00 (cached)`; free runs show `$0.00 (Monid Free Social / SQLite cache)`.
-- **Firecrawl Alerts + Digest** — daily pricing-page monitors, meaningful-change alerts, and a `brief` / `digest` command that summarizes all watches and recent diffs for $0.
-- **Web War-Room** — shareable `GET /report/:domain` page, `GET /report/:domain.csv` download, and side-by-side `GET /compare/:a/:b` scorecard. Strictly HTML-escaped and read-only.
+- **Mission-Control Dashboard** — dark-mode, zero-dependency `GET /` dashboard backed by SQLite: total exact Monid spend, `$778/mo` SaaS replaced, competitors tracked, active pricing watches, total cost saved %, a live telemetry feed (`GET /api/telemetry`, polled every 2s, redacted and XSS-escaped), and tracked-competitor cards with summaries, vulnerability bars, watch badges, report/CSV/compare buttons.
+- **Competitor Vulnerability Score** — deterministic `computeVulnerabilityScore(signals)` 0–100 score based on Reddit complaint ratio, pricing transparency, ad pressure, SEO strength, and hiring signals, with a short label such as `74/100 · High Poach Opportunity`. Shown on every battlecard, comparison, War-Room report, and dashboard card.
+- **Smart Counter-Move Alerts** — meaningful Firecrawl pricing-change alerts include a concise 1-line `Recommended Counter-Move` inside the Keiki iMessage alert, grounded in the saved competitor signals.
+- **Firecrawl Alerts + Digest** — daily pricing-page monitors, meaningful-change alerts with counter-moves, and a `brief` / `digest` command that summarizes all watches and recent diffs for $0.
+- **Web War-Room** — shareable `GET /report/:domain` page, `GET /report/:domain.csv` download, and side-by-side `GET /compare/:a/:b` scorecard. Includes a one-click `Save as PDF` button (`window.print()`) and clean `@media print` styling on report and compare pages. Strictly HTML-escaped and read-only.
 - **Export from iMessage** — text "export" or "send report" (or call `export_report`) to get `${PUBLIC_URL}/report/:domain` (local fallback `http://127.0.0.1:PORT/report/:domain`).
 
 ## What a judge can try
@@ -33,6 +36,7 @@ Built for the Keiki x Monid "We Kill Hackathon". Powered by **Monid** (`monid.ai
 8. `watch klaviyo.com/pricing daily` then `brief` — monitor + free watch digest.
 9. `export` — returns the War-Room link. Open `/report/stripe.com` and `/compare/linear.app/jira.com`.
 10. `STOP` / `START` — deterministic compliance fast paths.
+11. Open `/` — Mission-Control dashboard with live telemetry, KPIs, tracked competitors, Vulnerability Scores, and PDF-ready reports.
 
 ## Cost
 
@@ -70,7 +74,8 @@ iMessage (Keiki)
        export_report(domain, compareDomain?)
   -> 5 Monid lookups in parallel / free Monid live search
   -> SQLite snapshots, conversation history, artifacts, watch changes
-  -> Firecrawl daily monitor webhook
+  -> Firecrawl daily monitor webhook (verified diff + Recommended Counter-Move alert)
+  -> GET / (Mission-Control dashboard) · GET /api/telemetry
   -> GET /report/:domain · /report/:domain.csv · /compare/:a/:b
 ```
 
@@ -106,11 +111,14 @@ SQLite stores conversation history, user context, competitor snapshots with exac
 
 The LLM is a tool-calling agent (AI SDK `generateText` + `stepCountIs(4)`). Its system prompt injects `Today's date is YYYY-MM-DD (UTC)` on every turn and grounds the agent on Monid (`monid.ai`) and Keiki. It answers small talk naturally with zero tool calls, uses saved SQLite evidence for follow-ups, calls live tools for current facts, and preserves the exact cost receipt. It never receives API keys.
 
-## Web War-Room
+## Mission Control & Web War-Room
 
-- `GET /report/:domain` — dark/light editorial HTML from SQLite: 5 live signals, Buyer-Poach leads, Attack Pack, exact Monid cost receipt, timestamp, pricing-watch diff history, CSV download button.
-- `GET /report/:domain.csv` — safe CSV export with signal facts, receipt, watch changes, leads, and attack-pack headline.
-- `GET /compare/:a/:b` — side-by-side scorecard with teardown and combined cost receipt.
+- `GET /` — dark-mode, zero-dependency Mission-Control dashboard powered by SQLite: KPI bar (Total Monid Spend in exact USD, `$778/mo` Total SaaS Replaced, Competitors Tracked, Active Pricing Watches, Total Cost Saved %), Live Telemetry Feed polled from `GET /api/telemetry` every 2s, and a Tracked Competitors grid with 1-line summary, Vulnerability Score bar, watch badge, report/CSV/compare buttons.
+- `GET /api/telemetry` — JSON feed of the latest 20 iMessage turns and tool calls with domain, latency, and exact micro-USD cost. Secrets are redacted and every string is XSS-escaped.
+- `GET /report/:domain` — dark editorial HTML from SQLite: 1-sentence summary, Competitor Vulnerability Score, 5 live signals, Buyer-Poach leads, Attack Pack, exact Monid cost receipt, timestamp, pricing-watch diff history, `Save as PDF` button, and CSV download button.
+- `GET /report/:domain.csv` — safe CSV export with signal facts, receipt, vulnerability score/label, watch changes, leads, and attack-pack headline.
+- `GET /compare/:a/:b` — side-by-side scorecard with Vulnerability Scores, teardown, combined cost receipt, and `Save as PDF` button.
+- `@media print` CSS removes buttons and shadows for clean PDF output.
 - Invalid or unchecked domains get a friendly `404` HTML page.
 - All untrusted HTML is fully escaped (`&`, `<`, `>`, `"`, `'`); unsafe links are blocked.
 
@@ -126,7 +134,9 @@ The LLM is a tool-calling agent (AI SDK `generateText` + `stepCountIs(4)`). Its 
 - Natural-language requests resolve company names to domains through tools, including a free live-search fallback
 - Battlecards use real Reddit evidence, short clean empty signals, and always end with the exact receipt
 - Buyer-Poach Radar and Attack Pack run from real live search + saved evidence
+- Deterministic Vulnerability Score on battlecards, comparisons, reports, and dashboard cards
 - Monitors record meaningful diffs and are released on request
+- Mission-Control dashboard, telemetry feed, and PDF export stay zero-dependency
 - Secret redaction, opt-out handling, webhook idempotency/retry, WAL SQLite, and graceful shutdown stay intact
 - Missing API keys and bad domains produce friendly errors
 - Cold start works on a fresh database path
@@ -193,7 +203,7 @@ bun run smoke
 bun run audit:live
 ```
 
-Current result: typecheck passes, 55 tests pass, smoke passes, and the live schema audit passes 13 checks.
+Current result: typecheck passes, 60 tests pass, smoke passes, and the live schema audit passes 13 checks.
 
 ## Safety and data
 

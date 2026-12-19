@@ -18,6 +18,41 @@ import { describeCompany } from './tools/describe';
 import { resolveDomain } from './tools/resolve';
 import { forcedToolFor } from './intents';
 
+function domainFromInput(input: unknown): string | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const record = input as Record<string, unknown>;
+  const first = (key: string) => typeof record[key] === 'string' && String(record[key]).trim() ? String(record[key]).trim() : '';
+  const a = first('domainA'), b = first('domainB');
+  if (a || b) return [a, b].filter(Boolean).join(' vs ') || null;
+  return first('domain') || first('domain_or_query') || first('competitor') || first('query') || null;
+}
+
+function instrumentTools<T extends Record<string, any>>(
+  tools: T,
+  onCall: (name: string, input: unknown, status: 'ok' | 'error', latencyMs: number, costMicroUsd: number) => void,
+  spend: () => number,
+): T {
+  const wrapped: Record<string, any> = {};
+  for (const [name, item] of Object.entries(tools)) {
+    const definition = item as any;
+    if (!definition || typeof definition.execute !== 'function') { wrapped[name] = item; continue; }
+    wrapped[name] = {
+      ...definition,
+      execute: async (input: any, options: any) => {
+        const started = Date.now();
+        const before = spend();
+        let status: 'ok' | 'error' = 'ok';
+        try { return await definition.execute(input, options); }
+        catch (error) { status = 'error'; throw error; }
+        finally {
+          try { onCall(name, input, status, Date.now() - started, Math.max(0, spend() - before)); } catch { /* telemetry is best effort */ }
+        }
+      },
+    };
+  }
+  return wrapped as T;
+}
+
 function factsFrom(raw: string | null): Record<string, unknown> | null {
   if (!raw) return null;
   try {
@@ -281,7 +316,7 @@ function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortS
   };
 }
 
-export async function runAgent(c: Config, db: Store, api: Monid, model: LanguageModel, chat: string, text: string, signal: AbortSignal) {
+export async function runAgent(c: Config, db: Store, api: Monid, model: LanguageModel, chat: string, text: string, signal: AbortSignal, turnId = '') {
   const recent = db.history(chat, 11);
   if (recent.at(-1)?.role === 'user' && recent.at(-1)?.content === text) recent.pop();
   const history = recent.slice(-10).map(message => ({ role: message.role, content: message.content })) as ModelMessage[];
@@ -290,7 +325,13 @@ export async function runAgent(c: Config, db: Store, api: Monid, model: Language
     .map(message => message.content as string);
   const forced = forcedToolFor(text, priorUsers);
   const ctx: { exportUrl?: string; receipt?: string; leads?: { title: string; reply_angle: string }[] } = {};
-  const toolsWithCtx = toolsFor(c, db, api, chat, signal, ctx);
+  const toolsWithCtx = instrumentTools(
+    toolsFor(c, db, api, chat, signal, ctx),
+    (name, input, status, latencyMs, costMicroUsd) => {
+      db.recordTelemetry({ chat, turnId, kind: 'tool', tool: name, domain: domainFromInput(input), latencyMs, costMicroUsd, status });
+    },
+    () => db.spendForChat(chat),
+  );
   const messages: ModelMessage[] = [...history, { role: 'user', content: text }];
   const result = await generateText({
     model,

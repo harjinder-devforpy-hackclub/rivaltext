@@ -10,7 +10,19 @@ export type Watch = {
   status: 'active' | 'paused' | 'released';
   last_check_id: string | null;
 };
-type Snapshot = { domain: string; card: string; cost_micro_usd: number | null; created: string; facts: string | null };
+export type Snapshot = { domain: string; card: string; cost_micro_usd: number | null; created: string; facts: string | null };
+export type TelemetryRow = {
+  id: number;
+  chat: string;
+  turn_id: string | null;
+  kind: 'turn' | 'tool';
+  tool: string;
+  domain: string | null;
+  latency_ms: number;
+  cost_micro_usd: number;
+  status: string;
+  created: string;
+};
 
 export class Store {
   private readonly db: Database;
@@ -60,6 +72,13 @@ export class Store {
           UNIQUE(monitor_id,check_id)
         );
         CREATE INDEX IF NOT EXISTS changes_domain ON changes(domain,id DESC);
+        CREATE TABLE IF NOT EXISTS telemetry(
+          id INTEGER PRIMARY KEY, chat TEXT NOT NULL, turn_id TEXT, kind TEXT NOT NULL DEFAULT 'tool',
+          tool TEXT NOT NULL, domain TEXT, latency_ms INTEGER NOT NULL DEFAULT 0,
+          cost_micro_usd INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'ok',
+          created TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS telemetry_recent ON telemetry(id DESC);
       `);
       const columns = db.query<{ name: string }, []>('PRAGMA table_info(snapshots)').all();
       if (!columns.some(column => column.name === 'facts')) db.run('ALTER TABLE snapshots ADD COLUMN facts TEXT');
@@ -139,6 +158,40 @@ export class Store {
     return this.db.query<Snapshot, [string]>(
       'SELECT domain,card,cost_micro_usd,created,facts FROM snapshots WHERE domain=? ORDER BY id DESC LIMIT 1'
     ).get(domain);
+  }
+
+  latestPerDomain() {
+    return this.db.query<Snapshot, []>(
+      `SELECT s.domain,s.card,s.cost_micro_usd,s.created,s.facts FROM snapshots s
+       JOIN (SELECT domain, MAX(id) AS id FROM snapshots GROUP BY domain) latest ON latest.id=s.id
+       ORDER BY s.id DESC`
+    ).all();
+  }
+
+  spendForChat(chat: string) {
+    return this.db.query<{ total: number | null }, [string]>(
+      'SELECT COALESCE(SUM(cost_micro_usd),0) AS total FROM snapshots WHERE chat=? AND cost_micro_usd IS NOT NULL'
+    ).get(chat)?.total ?? 0;
+  }
+
+  totalSpendMicroUsd() {
+    return this.db.query<{ total: number | null }, []>(
+      'SELECT COALESCE(SUM(cost_micro_usd),0) AS total FROM snapshots WHERE cost_micro_usd IS NOT NULL'
+    ).get()?.total ?? 0;
+  }
+
+  recordTelemetry(event: { chat: string; turnId?: string | null; kind: 'turn' | 'tool'; tool: string; domain?: string | null; latencyMs: number; costMicroUsd: number; status?: string }) {
+    this.db.run(
+      'INSERT INTO telemetry(chat,turn_id,kind,tool,domain,latency_ms,cost_micro_usd,status) VALUES(?,?,?,?,?,?,?,?)',
+      [event.chat, event.turnId ?? null, event.kind, event.tool.slice(0, 80), event.domain?.slice(0, 120) ?? null,
+        Math.max(0, Math.round(event.latencyMs)), Math.max(0, Math.round(event.costMicroUsd)), (event.status ?? 'ok').slice(0, 20)]
+    );
+  }
+
+  recentTelemetry(limit = 20) {
+    return this.db.query<TelemetryRow, [number]>(
+      'SELECT id,chat,turn_id,kind,tool,domain,latency_ms,cost_micro_usd,status,created FROM telemetry ORDER BY id DESC LIMIT ?'
+    ).all(limit);
   }
 
   saveArtifact(chat: string, domain: string, kind: string, payload: unknown) {

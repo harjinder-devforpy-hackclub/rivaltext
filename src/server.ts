@@ -12,6 +12,7 @@ import { log, logError } from './utils/logger';
 import { userMessage } from './utils/errors';
 import { firecrawl } from './webhooks/firecrawl';
 import { reportResponse, csvResponse, compareResponse } from './report-page';
+import { dashboardResponse, telemetryResponse } from './dashboard';
 
 const labels: Record<string, string> = { pricing: 'Pricing', seo: 'Search', ads: 'Meta ads', reddit: 'Reddit', jobs: 'Hiring' };
 
@@ -37,6 +38,8 @@ export function routes(turn: (req: Request) => Promise<Response>, hook: (req: Re
     return c.json({ error: message }, status as 400);
   });
   app.get('/health', c => c.json({ ok: true }));
+  app.get('/', () => dashboardResponse(db));
+  app.get('/api/telemetry', () => telemetryResponse(db));
   app.get('/report/:file', c => {
     const file = c.req.param('file');
     if (file.toLowerCase().endsWith('.csv')) return csvResponse(db, file.slice(0, -4));
@@ -89,6 +92,8 @@ export function createAgentLoop(c: Config, db: Store, api: Monid, hooks: AgentHo
     }
     if (!db.begin(chat, turnId)) return;
     db.addMessage(chat, 'user', text);
+    const startedAt = Date.now();
+    const spendBefore = db.spendForChat(chat);
     let answer = '';
     if (!modelReady) answer = aiMissing();
     else {
@@ -97,7 +102,7 @@ export function createAgentLoop(c: Config, db: Store, api: Monid, hooks: AgentHo
         try {
           answer = hooks.run
             ? await hooks.run(chat, text, AbortSignal.any([signal, AbortSignal.timeout(40000)]))
-            : await runAgent(c, db, api, getModel(), chat, text, AbortSignal.any([signal, AbortSignal.timeout(40000)]));
+            : await runAgent(c, db, api, getModel(), chat, text, AbortSignal.any([signal, AbortSignal.timeout(40000)]), turnId);
           lastError = undefined;
           break;
         } catch (error) {
@@ -114,6 +119,12 @@ export function createAgentLoop(c: Config, db: Store, api: Monid, hooks: AgentHo
       }
     }
     if (!answer) answer = 'I could not answer that right now. Try again.';
+    try {
+      db.recordTelemetry({
+        chat, turnId, kind: 'turn', tool: 'turn', domain: db.latest(chat)?.domain ?? null,
+        latencyMs: Date.now() - startedAt, costMicroUsd: Math.max(0, db.spendForChat(chat) - spendBefore), status: 'ok',
+      });
+    } catch { /* telemetry is best effort */ }
     db.addMessage(chat, 'assistant', answer);
     return answer;
   };

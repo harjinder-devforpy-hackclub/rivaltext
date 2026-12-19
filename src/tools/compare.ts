@@ -5,6 +5,7 @@ import { scout } from './scout';
 import { freshSnapshot, snapshotFacts, type Snapshot } from './intel';
 import { labels, type Facts, type Signal } from './report';
 import { withReceipt } from './receipt';
+import { vulnerabilityFor } from './vulnerability';
 
 type Side = 'a' | 'b' | null;
 
@@ -85,7 +86,8 @@ export function comparisonCard(a: string, b: string, fa: Facts, fb: Facts) {
     return `• ${labels[signal]} — edge: ${winner} (${edge.reason}): ${a}: ${compact(fa[signal])} | ${b}: ${compact(fb[signal])}`;
   });
   const angles = anglesFor(a, b, fa, fb);
-  return `${header}\n\n${lines.join('\n')}\n\n• 3 ways to beat both:\n${angles.map((angle, index) => `${index + 1}. ${angle}`).join('\n')}`;
+  const va = vulnerabilityFor(fa), vb = vulnerabilityFor(fb);
+  return `${header}\n\nVulnerability: ${a} ${va.label} | ${b} ${vb.label}\n${lines.join('\n')}\n\n• 3 ways to beat both:\n${angles.map((angle, index) => `${index + 1}. ${angle}`).join('\n')}`;
 }
 
 async function side(api: Monid, db: Store, chat: string, domain: string, signal: AbortSignal): Promise<{ snapshot: Snapshot; cached: boolean }> {

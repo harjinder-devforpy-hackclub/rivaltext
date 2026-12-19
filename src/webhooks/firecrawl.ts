@@ -4,6 +4,8 @@ import type { Store } from '../db';
 import { clean } from '../prompts';
 import { push } from '../keiki';
 import { logError } from '../utils/logger';
+import { snapshotFacts } from '../tools/intel';
+import { recommendedCounterMove } from '../tools/vulnerability';
 
 const hint = z.object({ type: z.literal('monitor.check.completed'), id: z.uuid(), data: z.tuple([z.object({ monitorId: z.uuid(), checkId: z.uuid() })]) });
 export function parseHint(body: unknown) {
@@ -54,7 +56,9 @@ export function firecrawl(api: Monid, db: Store, key: string, secret = '') {
       if (!db.claim(monitorId, checkId)) return quiet();
       claimed = true;
       const target = watch.chat.startsWith('mcp:') ? watch.chat.slice(4) : watch.chat;
-      await push(key, target, `RIVAL ALERT · ${watch.domain}\n${reason}`, `alert-${monitorId}-${checkId}`);
+      const saved = db.latestAny(watch.domain);
+      const counterMove = recommendedCounterMove(watch.domain, reason, saved ? snapshotFacts(saved) : {});
+      await push(key, target, `RIVAL ALERT · ${watch.domain}\n${reason}\nRecommended Counter-Move: ${counterMove}`, `alert-${monitorId}-${checkId}`);
       db.delivered(monitorId, checkId);
       claimed = false;
       return quiet();

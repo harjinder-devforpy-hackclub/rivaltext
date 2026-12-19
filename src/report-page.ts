@@ -4,6 +4,7 @@ import { snapshotFacts, snapshotSummary } from './tools/intel';
 import { labels, type Signal } from './tools/report';
 import { comparisonCard } from './tools/compare';
 import { receiptLine } from './tools/receipt';
+import { vulnerabilityFor } from './tools/vulnerability';
 
 export function escapeHtml(value: unknown) {
   return String(value ?? '')
@@ -40,8 +41,10 @@ p{margin:0}.muted{color:var(--muted)}.mono{font-family:ui-monospace,SFMono-Regul
 .card .label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.12em;font-weight:700;margin-bottom:7px}
 .card .value{font-size:14px;overflow-wrap:anywhere}
 .receipt{background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:13px 15px;margin:18px 0;font-size:13px;overflow-wrap:anywhere}
-.button{display:inline-block;background:var(--accent);color:#08110d;text-decoration:none;font-weight:700;border-radius:9px;padding:9px 13px;font-size:13px}
-@media(prefers-color-scheme:light){.button{color:#fff}}
+.button{display:inline-block;background:var(--accent);color:#08110d;text-decoration:none;font-weight:700;border-radius:9px;padding:9px 13px;font-size:13px;border:0;cursor:pointer;font-family:inherit}
+.button.secondary{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media(prefers-color-scheme:light){.button:not(.secondary){color:#fff}}
 .section{margin:26px 0}.list{list-style:none;padding:0;margin:0;display:grid;gap:10px}
 .list li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 15px;overflow-wrap:anywhere}
 .list a{color:var(--accent2);text-decoration:none}.list a:hover{text-decoration:underline}
@@ -50,12 +53,13 @@ pre.teardown{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel)
 .compare{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:640px){.compare{grid-template-columns:1fr}}
 .warn{color:var(--warn)}
+@media print{body{background:#fff!important;color:#000!important}main{max-width:none!important;padding:0!important}.no-print{display:none!important}.card,.receipt,.list li,pre.teardown{background:#fff!important;color:#000!important;border-color:#bbb!important;box-shadow:none!important;break-inside:avoid}.button{display:none!important}.muted{color:#444!important}a{color:#000!important}}
 `;
 
 function page(title: string, body: string, status = 200) {
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>${escapeHtml(title)}</title><style>${style}</style></head><body><main>${body}</main></body></html>`, {
     status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" },
   });
 }
 
@@ -92,6 +96,7 @@ export function reportResponse(db: Store | undefined, rawDomain: string) {
   if (!snapshot) return missingPage('Domain', rawDomain);
   const facts = snapshotFacts(snapshot);
   const summary = snapshotSummary(snapshot);
+  const vulnerability = vulnerabilityFor(facts);
   const receipt = receiptLine(snapshot.cost_micro_usd, snapshot.cost_micro_usd === 0 ? 'free' : 'live');
   const signals = (Object.keys(labels) as Signal[]).map(signal => `<div class="card"><div class="label">${escapeHtml(labels[signal])}</div><div class="value">${escapeHtml(facts[signal])}</div></div>`).join('');
   const changes = db.changes(domain);
@@ -101,8 +106,9 @@ export function reportResponse(db: Store | undefined, rawDomain: string) {
   const leads = artifactHtml(parseArtifact(db, domain, 'leads'));
   const attack = artifactHtml(parseArtifact(db, domain, 'attack'));
   const body = `
-<header class="top"><div><div class="kicker">RivalText War-Room</div><h1>${escapeHtml(domain)}</h1><p class="muted">5-signal competitive battlecard · saved ${escapeHtml(snapshot.created)} UTC</p>${summary ? `<p>${escapeHtml(summary)}</p>` : ''}</div><a class="button" href="/report/${encodeURIComponent(domain)}.csv">Download CSV</a></header>
+<header class="top"><div><div class="kicker">RivalText War-Room</div><h1>${escapeHtml(domain)}</h1><p class="muted">5-signal competitive battlecard · saved ${escapeHtml(snapshot.created)} UTC</p>${summary ? `<p>${escapeHtml(summary)}</p>` : ''}</div><div class="actions no-print"><button type="button" class="button" onclick="window.print()">Save as PDF</button><a class="button secondary" href="/report/${encodeURIComponent(domain)}.csv">Download CSV</a></div></header>
 <div class="receipt mono">${escapeHtml(receipt)}</div>
+<section class="section"><h2>Vulnerability Score</h2><div class="card"><div class="label">Competitor Vulnerability</div><div class="value"><strong>${escapeHtml(vulnerability.label)}</strong></div></div></section>
 <section class="section"><h2>Live signals</h2><div class="grid">${signals}</div></section>
 ${leads}${attack}
 <section class="section"><h2>Pricing-watch history</h2>${history}</section>
@@ -117,13 +123,14 @@ export function csvResponse(db: Store | undefined, rawDomain: string) {
   const snapshot = db.latestAny(domain);
   if (!snapshot) return missingPage('Domain', rawDomain);
   const facts = snapshotFacts(snapshot);
+  const vulnerability = vulnerabilityFor(facts);
   const receipt = receiptLine(snapshot.cost_micro_usd, snapshot.cost_micro_usd === 0 ? 'free' : 'live');
   const changes = db.changes(domain).map(change => `${change.created} ${change.reason}`).join(' | ');
   const leads = parseArtifact(db, domain, 'leads');
   const attack = parseArtifact(db, domain, 'attack');
   const rows = [
-    ['domain', 'saved_at', 'cost_micro_usd', 'cost_receipt', 'pricing', 'seo', 'ads', 'reddit', 'jobs', 'watch_changes', 'buyer_poach_leads', 'attack_pack_headline'],
-    [domain, snapshot.created, snapshot.cost_micro_usd ?? '', receipt, facts.pricing, facts.seo, facts.ads, facts.reddit, facts.jobs, changes,
+    ['domain', 'saved_at', 'cost_micro_usd', 'cost_receipt', 'vulnerability_score', 'vulnerability_label', 'pricing', 'seo', 'ads', 'reddit', 'jobs', 'watch_changes', 'buyer_poach_leads', 'attack_pack_headline'],
+    [domain, snapshot.created, snapshot.cost_micro_usd ?? '', receipt, vulnerability.score, vulnerability.label, facts.pricing, facts.seo, facts.ads, facts.reddit, facts.jobs, changes,
       Array.isArray(leads?.leads) ? leads.leads.map((lead: any) => `${lead.title} ${lead.url}`).join(' | ') : '',
       attack?.landing?.headline ?? ''],
   ];
@@ -139,6 +146,7 @@ export function compareResponse(db: Store | undefined, rawA: string, rawB: strin
   const left = db.latestAny(a), right = db.latestAny(b);
   if (!left || !right) return missingPage('Domain', !left ? a : b);
   const fa = snapshotFacts(left), fb = snapshotFacts(right);
+  const va = vulnerabilityFor(fa), vb = vulnerabilityFor(fb);
   const teardown = comparisonCard(a, b, fa, fb);
   const costs = [left.cost_micro_usd, right.cost_micro_usd];
   let combined: number | null = 0;
@@ -149,8 +157,9 @@ export function compareResponse(db: Store | undefined, rawA: string, rawB: strin
   const receipt = receiptLine(combined, combined === 0 ? 'free' : 'live');
   const rows = (Object.keys(labels) as Signal[]).map(signal => `<div class="card"><div class="label">${escapeHtml(labels[signal])}</div><div class="compare"><div><div class="muted small mono">${escapeHtml(a)}</div>${escapeHtml(fa[signal])}</div><div><div class="muted small mono">${escapeHtml(b)}</div>${escapeHtml(fb[signal])}</div></div></div>`).join('');
   const body = `
-<header class="top"><div><div class="kicker">RivalText War-Room · Head-to-head</div><h1>${escapeHtml(a)} <span class="muted">vs</span> ${escapeHtml(b)}</h1><p class="muted">${escapeHtml(left.created)} UTC · ${escapeHtml(right.created)} UTC</p></div></header>
+<header class="top"><div><div class="kicker">RivalText War-Room · Head-to-head</div><h1>${escapeHtml(a)} <span class="muted">vs</span> ${escapeHtml(b)}</h1><p class="muted">${escapeHtml(left.created)} UTC · ${escapeHtml(right.created)} UTC</p></div><div class="actions no-print"><button type="button" class="button" onclick="window.print()">Save as PDF</button></div></header>
 <div class="receipt mono">${escapeHtml(receipt)}</div>
+<section class="section"><h2>Vulnerability scores</h2><div class="grid"><div class="card"><div class="label">Vulnerability · ${escapeHtml(a)}</div><div class="value"><strong>${escapeHtml(va.label)}</strong></div></div><div class="card"><div class="label">Vulnerability · ${escapeHtml(b)}</div><div class="value"><strong>${escapeHtml(vb.label)}</strong></div></div></div></section>
 <section class="section"><h2>Signal scorecard</h2><div class="grid">${rows}</div></section>
 <section class="section"><h2>Teardown &amp; 3 ways to beat both</h2><pre class="teardown">${escapeHtml(teardown)}</pre></section>
 <p class="muted small">Shareable pages: <a href="/report/${encodeURIComponent(a)}">${escapeHtml(a)}</a> · <a href="/report/${encodeURIComponent(b)}">${escapeHtml(b)}</a></p>`;
