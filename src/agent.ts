@@ -74,7 +74,7 @@ function tracedApi(api: Monid, db: Store, chat: string, turnId: string, getDomai
           try {
             const result = await target.run(name, input as any, cancel);
             const cost = typeof result?.receipt?.cost === 'number' && Number.isFinite(result.receipt.cost)
-              ? Math.round(result.receipt.cost * 1_000_000) : 0;
+              ? Math.round(result.receipt.cost) : 0;
             if (rowId !== null) {
               try {
                 db.finishTelemetry(rowId, {

@@ -144,21 +144,20 @@ test('battlecard is plain text, under 1200 characters, and labels each signal on
   expect(card).not.toContain('|');
 });
 
-test('reply parts split each battlecard bullet into its own message', () => {
+test('reply parts keep the battlecard in one message when it fits', () => {
   const facts = buildFacts('klaviyo.com', { pricing, seo, ads, reddit, jobs });
   const parts = replyParts(cardFor('klaviyo.com', facts));
-  expect(parts.length).toBe(5);
-  expect(parts[0]).toContain('KLAVIYO.COM — quick read');
-  expect(parts[0]).toContain('• Pricing:');
-  expect(parts[1]!.startsWith('• Search:')).toBe(true);
-  expect(parts[4]!.startsWith('• Hiring:')).toBe(true);
+  expect(parts.length).toBe(1);
+  expect(parts[0]!.startsWith('KLAVIYO.COM — quick read')).toBe(true);
+  expect(parts[0]).toContain('\n\n• Pricing:');
+  expect(parts[0]).toContain('• Search:');
+  expect(parts[0]).toContain('• Hiring:');
 });
 
-test('reply parts split each numbered angle into its own message', () => {
-  const parts = replyParts('1. Lead with hidden revenue.\n2. Offer a fast migration.\n3. Prove lower cost per contact.');
+test('reply parts send one message per section with a blank line after each title', () => {
+  const parts = replyParts('Angles\n1. Lead with hidden revenue.\n2. Offer a fast migration.\n3. Prove lower cost per contact.\nNext steps\n- Book a call.');
   expect(parts).toEqual([
-    '1. Lead with hidden revenue.',
-    '2. Offer a fast migration.',
-    '3. Prove lower cost per contact.',
+    'Angles\n\n1. Lead with hidden revenue.\n2. Offer a fast migration.\n3. Prove lower cost per contact.',
+    'Next steps\n\n• Book a call.',
   ]);
 });

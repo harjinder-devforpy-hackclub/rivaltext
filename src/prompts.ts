@@ -71,27 +71,31 @@ function splitLong(text:string,limit:number){
 }
 export function replyParts(text:string){
   const safe=sanitize(text);
-  const lines=safe.split(/\n+/).map(line=>line.trim()).filter(Boolean);
+  const lines=safe.split(/\n+/).map(line=>line.trim().replace(/^-\s+/,'• ')).filter(Boolean);
   if(!lines.length)return [];
   const isBullet=(line:string)=>line.startsWith('• ')||line.startsWith('- ');
   const isNumbered=(line:string)=>/^\d+[.)]\s/.test(line);
   const listLike=(lines.filter(isBullet).length>=2||lines.filter(isNumbered).length>=2);
   if(!listLike)return splitLong(clean(safe,20000),1199).filter(Boolean);
-  const parts:string[]=[];
-  let header='';
-  let current='';
+  // One block per section: title, blank line, then its bullets. Sections are joined by a blank line.
+  const blocks:string[]=[];
+  let title:string[]=[];
+  let bullets:string[]=[];
+  const flush=()=>{
+    const block=[title.join('\n'),bullets.join('\n')].filter(Boolean).join('\n\n');
+    if(block)blocks.push(block);
+    title=[];
+    bullets=[];
+  };
   for(const line of lines){
     if(isBullet(line)||isNumbered(line)){
-      if(current)parts.push(current);
-      current=header?`${header}\n${line}`:line;
-      header='';
-    }else if(current){
-      current=`${current}\n${line}`;
+      bullets.push(line);
     }else{
-      header=header?`${header}\n${line}`:line;
+      if(bullets.length)flush();
+      title.push(line);
     }
   }
-  if(current)parts.push(current);
-  else if(header)parts.push(header);
-  return parts.flatMap(part=>splitLong(clean(part,20000),1199)).filter(Boolean);
+  flush();
+  // One message per section. A section is split only when it is over the limit.
+  return blocks.flatMap(block=>splitLong(block,1199)).filter(Boolean);
 }
