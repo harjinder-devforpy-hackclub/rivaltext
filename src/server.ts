@@ -35,6 +35,12 @@ export function routes(turn: (req: Request) => Promise<Response>, hook: (req: Re
   app.get('/health', c => c.json({ ok: true }));
   app.get('/', () => dashboardResponse(db));
   app.get('/api/telemetry', () => telemetryResponse(db));
+  app.post('/api/clear', c => {
+    if (!db) return c.json({ error: 'No database.' }, 503);
+    db.clearDashboardData();
+    log('dashboard_cleared');
+    return c.json({ ok: true });
+  });
   app.get('/report/:file', c => {
     const file = c.req.param('file');
     if (file.toLowerCase().endsWith('.csv')) return csvResponse(db, file.slice(0, -4));

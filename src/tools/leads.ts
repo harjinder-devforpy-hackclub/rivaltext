@@ -90,8 +90,12 @@ export async function findSwitchingLeads(api: Monid, db: Store, chat: string, ra
     `BUYER-POACH RADAR · ${name}`,
     ...top.map((lead, index) => `${index + 1}. ${lead.title}\nPain: ${lead.pain_point}\nReply angle: ${lead.reply_angle}\n${lead.url}`),
   ].join('\n');
+  const leadsText = [
+    `Switching leads for ${name}: ${top.length} Reddit ${top.length === 1 ? 'thread' : 'threads'}.`,
+    ...top.map(lead => `${lead.title}\nPain: ${lead.pain_point}\nReply angle: ${lead.reply_angle}\n${lead.url}`),
+  ].join('\n\n');
   const summary = withReceipt(radar, 0, 'free');
   const payload = { competitor: name, domain: target.domain, leads: top, cost_micro_usd: 0, receipt: summary.split('\n').at(-1), created_at: new Date().toISOString() };
   db.saveArtifact(chat, target.domain, 'leads', payload);
-  return { competitor: name, domain: target.domain, leads: top, cost_micro_usd: 0, summary, card: summary };
+  return { competitor: name, domain: target.domain, leads: top, cost_micro_usd: 0, summary, card: summary, leadsText };
 }

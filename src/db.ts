@@ -101,6 +101,17 @@ export class Store {
 
   close() { this.db.close(); }
 
+  // Clears the dashboard feed, the agent's chat memory and all saved copies (reports, artifacts, changes).
+  // Watches (monitors) and users stay, so active watches keep running.
+  clearDashboardData() {
+    this.db.run('DELETE FROM telemetry');
+    this.db.run('DELETE FROM turns');
+    this.db.run('DELETE FROM history');
+    this.db.run('DELETE FROM snapshots');
+    this.db.run('DELETE FROM artifacts');
+    this.db.run('DELETE FROM changes');
+  }
+
   opt(chat: string, stop: boolean, time: number) {
     if (!Number.isFinite(time)) throw Error('Invalid opt status time');
     this.db.run(`INSERT INTO users(chat,stopped,opt_time) VALUES(?,?,?)

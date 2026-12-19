@@ -614,7 +614,7 @@ const script = `
     }
   }
   refresh();
-  setInterval(refresh,1000);
+  setInterval(refresh,1000);var clearBtn=document.getElementById('clear-btn');if(clearBtn)clearBtn.addEventListener('click',async function(){clearBtn.disabled=true;try{var r=await fetch('/api/clear',{method:'POST'});if(!r.ok)throw new Error('failed');location.reload();}catch(e){clearBtn.disabled=false;if(updated)updated.textContent='Clear failed · try again';}});
 })();
 `;
 
@@ -644,7 +644,7 @@ export function dashboardResponse(db?: Store) {
     : '<div class="empty-card">No inbound messages yet. Send an iMessage or run a tool to see the live trace.</div>';
   const body = `
 ${sprite}
-<header class="topstrip"><div class="strip-inner"><div class="strip-left"><a class="wordmark" href="/">RivalText</a><span class="live-pill"><span class="live-dot"></span>Live · Keiki + Monid</span><span class="saas-badge">Killed ~$778/mo SaaS</span></div><div class="strip-metrics" aria-label="Key metrics"><span class="metric">Total Spend (<b id="kpi-spend">${escapeHtml(stats.total_spend_display)}</b>)</span><span class="metric-sep">·</span><span class="metric">Free/Cached Calls <b id="kpi-free">${stats.free_cached_calls}</b></span><span class="metric-sep">·</span><span class="metric">SaaS Replaced ($778/mo)</span></div></div></header>
+<header class="topstrip"><div class="strip-inner"><div class="strip-left"><a class="wordmark" href="/">RivalText</a><span class="live-pill"><span class="live-dot"></span>Live · Keiki + Monid</span><span class="saas-badge">Killed ~$778/mo SaaS</span><button type="button" class="pill-btn" id="clear-btn">Clear dashboard, copies and agent memory</button></div><div class="strip-metrics" aria-label="Key metrics"><span class="metric">Total Spend (<b id="kpi-spend">${escapeHtml(stats.total_spend_display)}</b>)</span><span class="metric-sep">·</span><span class="metric">Free/Cached Calls <b id="kpi-free">${stats.free_cached_calls}</b></span><span class="metric-sep">·</span><span class="metric">SaaS Replaced ($778/mo)</span></div></div></header>
 <main class="shell"><div class="layout${watchedDomains.length ? '' : ' solo'}"><section class="trace-column" aria-label="Live request trace"><div class="section-head"><div><h1>Live request trace</h1><p class="section-sub">Live Telemetry Feed · inbound Keiki messages and every Monid request, streamed as they run.</p></div><span class="updated" id="trace-updated">Updated just now</span></div><div class="trace-cards" id="trace-cards">${initialCards}</div></section>${watchedDomains.length ? `<aside class="sidebar" aria-label="Watched competitors"><div class="sidebar-head"><h2>Watched Competitors</h2><span class="small">${watchedDomains.length} active</span></div><p class="index-meta">Active Pricing Watches ${stats.active_pricing_watches}</p>${indexCards}<div class="sidebar-foot"><span>SQLite-backed · secrets redacted</span><span><a href="/health">/health</a> · <a href="/api/telemetry">/api/telemetry</a></span></div></aside>` : ''}</div></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script>${script}</script>`;

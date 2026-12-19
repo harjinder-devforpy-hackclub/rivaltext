@@ -189,7 +189,7 @@ Saved competitor intel for this user (use it as evidence when relevant):
 ${savedBlock}`;
 }
 
-function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortSignal, ctx: { exportUrl?: string; receipt?: string; leads?: { title: string; reply_angle: string }[] }) {
+function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortSignal, ctx: { exportUrl?: string; receipt?: string; leads?: { title: string; reply_angle: string }[]; leadsText?: string }) {
   // Local terminal chat may use a localhost link. Phone (Keiki) chats need PUBLIC_URL.
   const reportBase = c.PUBLIC_URL ? c.PUBLIC_URL.replace(/\/$/, '') : chat.startsWith('local') ? `http://127.0.0.1:${c.PORT}` : '';
   return {
@@ -284,6 +284,7 @@ function toolsFor(c: Config, db: Store, api: Monid, chat: string, signal: AbortS
           const result = await findSwitchingLeads(api, db, chat, target, signal);
           ctx.receipt = result.summary.split('\n').at(-1);
           ctx.leads = result.leads;
+          ctx.leadsText = result.leadsText;
           return result;
         } catch (error) {
           logError('agent_leads_failed', error);
@@ -423,7 +424,7 @@ export async function runAgent(c: Config, db: Store, api: Monid, model: Language
   const recent = db.history(chat, 11);
   if (recent.at(-1)?.role === 'user' && recent.at(-1)?.content === text) recent.pop();
   const history = recent.slice(-10).map(message => ({ role: message.role, content: message.content })) as ModelMessage[];
-  const ctx: { exportUrl?: string; receipt?: string; leads?: { title: string; reply_angle: string }[] } = {};
+  const ctx: { exportUrl?: string; receipt?: string; leads?: { title: string; reply_angle: string }[]; leadsText?: string } = {};
   let activeDomain: string | null = null;
   let providerCalls = 0;
   const apiWithTrace = tracedApi(api, db, chat, turnId, () => activeDomain, () => { providerCalls += 1; });
@@ -451,6 +452,10 @@ export async function runAgent(c: Config, db: Store, api: Monid, model: Language
     providerCalls: () => providerCalls,
   });
   const messages: ModelMessage[] = [...history, { role: 'user', content: text }];
+  // The direct (no-tool) reply is only for greetings and thanks. Any other message must use a tool.
+  const smallTalk = /^\s*(hi|hey|hello|yo|sup|thanks|thank you|thx|ok|okay|cool|nice|gm|gn)\b[\s!.?,]*$/i.test(text);
+  const toolNames = Object.keys(toolsWithCtx) as (keyof typeof toolsWithCtx)[];
+  const activeTools = smallTalk ? toolNames : toolNames.filter(name => name !== 'respond_directly');
   let llmRowId: number | null = null;
   try {
     llmRowId = db.startRequest({ chat, turnId, tool: 'llm', platform: 'LLM', endpoint: 'chat/completions', domain: activeDomain });
@@ -463,7 +468,7 @@ export async function runAgent(c: Config, db: Store, api: Monid, model: Language
       system: systemPrompt(new Date(), db.snapshots(chat, 3), db.profile(chat) ?? null),
       messages,
       tools: toolsWithCtx,
-      prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber === 0 ? 'required' : 'auto' }),
+      prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber === 0 ? 'required' : 'auto', activeTools }),
       stopWhen: stepCountIs(4),
       abortSignal: signal,
       maxOutputTokens: 900,
@@ -478,11 +483,8 @@ export async function runAgent(c: Config, db: Store, api: Monid, model: Language
     }
     throw error;
   }
-  let answer = clean(result.text ?? '', 2400);
-  if (ctx.leads?.length && !answer.toLowerCase().includes('reply angle')) {
-    const angles = ctx.leads.map((lead, index) => `${index + 1}. ${lead.reply_angle}`).join('\n');
-    answer = answer ? `${answer}\n\nReply angles:\n${angles}` : `Reply angles:\n${angles}`;
-  }
+  // Lead lists come straight from the tool, so the count and links always match the search.
+  let answer = ctx.leadsText ?? clean(result.text ?? '', 2400);
   if (ctx.receipt) {
     const isCostLine = (line: string) => {
       let value = line.trim();
